@@ -67,7 +67,8 @@ def main(argv: list[str] | None = None) -> int:
 
         for t in [TASKS[a.task]] if a.task else TASKS.values():
             r = score(t)
-            print(f"{t.id}: {r['killed']}/{r['mutants']} mutants caught ({r['score']:.0%})")
+            eq = f", {len(r['equivalent'])} equivalent excluded" if r["equivalent"] else ""
+            print(f"{t.id}: {r['killed']}/{r['mutants']} mutants caught ({r['score']:.0%}){eq}")
             for s in r["survivors"]:
                 print(f"   survived: {s}")
         return 0
@@ -94,14 +95,17 @@ def main(argv: list[str] | None = None) -> int:
     if "bounds" in r:
         print(f"  bounds: {r['bounds']['status']}")
     if "tests" in r:
-        bad = {k: v for k, v in r["tests"].items() if v != "pass"}
+        bad = {k: v for k, v in r["tests"].items() if not v.startswith("pass")}
         print(f"  tests: {len(r['tests']) - len(bad)}/{len(r['tests'])} passed")
         for k, v in list(bad.items())[:5]:
             print(f"    {k}: {v}")
+        if r.get("approximate"):
+            print(f"  APPROXIMATE: correct, but small values lose relative accuracy in "
+                  f"{len(r['approximate'])} tests (reported separately, never counted as a discovery unreviewed)")
     if "cost" in r:
         c, ph = r["cost"], r["physics"]
         print(f"  cycles: {c['cycles']:,.0f} on {c['chip']} at {_shape(r['timing_shape'])} "
-              f"({c['time_us']:.1f} us, bound by {c['bottleneck']})")
+              f"({c['time_us']:.1f} us, bound by {c['bottleneck']}); {c['kernel_cycles']:,.0f} without launch")
         print(f"  lower bound: {ph['lb_cycles']:,.0f} cycles ({ph['bound_by']}), frac_lb {ph['frac_lb']:.3f}"
               + ("  PHYSICS FLAG: faster than the compute bound, needs review" if ph["physics_flag"] else ""))
     print(f"  judge {r['provenance']['judge_sha256'][:12]}")
@@ -133,7 +137,8 @@ def _profile(a: argparse.Namespace, task: Any, chip: dict[str, Any]) -> int:
     if a.json:
         print(json.dumps(r, indent=2))
         return 0
-    print(f"{r['kernel']} on {r['chip']} at {_shape(task.timed)}: {r['cycles']:,.0f} cycles ({r['time_us']:.1f} us)")
+    print(f"{r['kernel']} on {r['chip']} at {_shape(task.timed)}: {r['cycles']:,.0f} cycles ({r['time_us']:.1f} us), "
+          f"{r['kernel_cycles']:,.0f} without the launch")
     top = max(r["terms_clk"].values()) or 1.0
     print("  slowest SM, clocks per unit (the max sets the floor; the rest add up to overlap):")
     for u, t in sorted(r["terms_clk"].items(), key=lambda kv: -kv[1]):

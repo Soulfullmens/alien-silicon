@@ -54,7 +54,7 @@ def test_baselines_respect_physics(chip, tid):
     for shape in (*t.shapes, t.timed):
         r = run(baseline(tid), chip, t, shape)
         assert math.isfinite(r["cycles"]) and r["cycles"] > 0
-        phys = check(r["cycles"], t, load_chip(chip), shape)
+        phys = check(r["kernel_cycles"], t, load_chip(chip), shape)
         assert not phys["hard_violation"] and not phys["physics_flag"], (shape, phys)
 
 
@@ -94,6 +94,11 @@ def test_mufu_term_scales_with_throughput():
     a = run(baseline("w3"), "blackwell-like-guess", t)["terms_clk"]["MUFU"]
     b = run(baseline("w3"), "balanced-guess", t)["terms_clk"]["MUFU"]
     assert a == pytest.approx(4 * b)
+
+
+def test_kernel_cycles_drop_only_the_first_launch():
+    r = run(baseline("w2"), "t4-guess", TASKS["w2"])
+    assert r["cycles"] - r["kernel_cycles"] == r["fixed_clk"] == 4500 + 450
 
 
 def test_overlap_formula():
@@ -252,3 +257,5 @@ def test_program_pays_one_launch_overhead_per_kernel():
     one = estimate(cp.build(), chip, dims)
     two = estimate(twice.build(), chip, dims)
     assert len(two["launches"]) == 2 and two["cycles"] == pytest.approx(2 * one["cycles"])
+    # The second launch's overhead is avoidable (fuse the kernels), so it stays in kernel_cycles.
+    assert two["kernel_cycles"] == pytest.approx(one["kernel_cycles"] + one["cycles"])

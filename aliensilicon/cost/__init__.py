@@ -5,6 +5,10 @@
     T_overlap = max(terms)        T_serial = sum(terms)
     T         = T_overlap + (1 - overlap) * (T_serial - T_overlap) + launch overhead + one GMEM latency
 
+`cycles` is the whole time, what a stopwatch on real hardware sees (used for calibration).
+`kernel_cycles` leaves out the first launch's fixed cost, which every kernel pays and no kernel can
+avoid; every extra launch of a @program stays in. Scores (frac_lb, frac_opt) use `kernel_cycles`.
+
 How work is counted (all from the IR plus the bound dims, no data):
 - Scalar integer ops (index math, `program_id`, loop counters, `cmp` on them) are evaluated exactly, so
   slice sizes and per-CTA differences are exact. A scalar that depends on loaded data is "unknown": an
@@ -52,7 +56,8 @@ def estimate(ir: Kernel | Program, chip: dict[str, Any], dims: dict[str, int]) -
     kernels = {k.name: k for k in ir.kernels}
     parts = [_launch(kernels[launch["kernel"]], chip, dims) for launch in ir.launches]
     total = sum(p["cycles"] for p in parts)
-    return {"model": MODEL, "chip": chip["name"], "cycles": total, "time_us": _us(total, chip),
+    return {"model": MODEL, "chip": chip["name"], "cycles": total, "kernel_cycles": total - parts[0]["fixed_clk"],
+            "time_us": _us(total, chip),
             "bottleneck": max(parts, key=lambda p: p["cycles"])["bottleneck"], "launches": parts}
 
 
@@ -473,7 +478,8 @@ def _launch(k: Kernel, chip: dict[str, Any], dims: dict[str, int]) -> dict[str, 
     fixed = chip["launch_overhead_clk"] + (chip["gmem_latency_clk"] if l2_bytes else 0)
     cycles = worst_t + fixed
     return {
-        "model": MODEL, "chip": chip["name"], "kernel": k.name, "cycles": cycles, "time_us": _us(cycles, chip),
+        "model": MODEL, "chip": chip["name"], "kernel": k.name, "cycles": cycles, "kernel_cycles": worst_t,
+        "time_us": _us(cycles, chip),
         "bottleneck": max(worst, key=worst.get), "terms_clk": worst, "overlap_factor": overlap,
         "fixed_clk": fixed, "ctas": len(pids),
         "work": {u: total[u] for u in UNITS if total[u]},

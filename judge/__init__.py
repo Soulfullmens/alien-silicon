@@ -53,7 +53,7 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | N
     from aliensilicon.physics import check as physics_check
 
     from .bounds import prove_bounds
-    from .correctness import passed, run_tests
+    from .correctness import approximate, passed, run_tests
     from .sandbox import build_in_sandbox
     from .static_check import Rejected
 
@@ -87,13 +87,15 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | N
             return {**record, "stage": "resources", "detail": str(e)}
     tests = run_tests(task, kernel, seed=seed, **num)
     record["tests"] = tests
+    record["approximate"] = approximate(tests)  # correct, but small values lost relative accuracy
     if not passed(tests):
         return {**record, "stage": "tests"}
     if chip:
         cost = estimate(kernel, chip, task.dims(task.timed) | task.timed)
-        phys = physics_check(cost["cycles"], task, chip, task.timed)
-        record.update(cycles=cost["cycles"], timing_shape=task.timed, cost=cost, physics=phys)
+        phys = physics_check(cost["kernel_cycles"], task, chip, task.timed)
+        record.update(cycles=cost["cycles"], kernel_cycles=cost["kernel_cycles"], timing_shape=task.timed,
+                      cost=cost, physics=phys)
         if phys["hard_violation"]:
-            return {**record, "stage": "physics",
-                    "detail": f"{cost['cycles']:.0f} cycles is below the memory lower bound {phys['lb_mem']:.0f}"}
+            return {**record, "stage": "physics", "detail": f"{cost['kernel_cycles']:.0f} kernel cycles is below "
+                                                            f"the memory lower bound {phys['lb_mem']:.0f}"}
     return {**record, "stage": "done", "correct": True}

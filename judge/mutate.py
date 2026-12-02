@@ -5,6 +5,10 @@ A mutant that survives is either a hole in the judge or an equivalent mutant
 number for the paper on how hard the judge is to fool.
 
     python -m judge.mutate          # score every task baseline
+
+A line may carry `# equivalent-mutant: <reason>`: mutants of the constants on that line are
+not scored, because no change can alter the result (for example a running max's starting value,
+which only has to be below every score). They are counted and reported as `equivalent`, never hidden.
 """
 from __future__ import annotations
 
@@ -102,13 +106,19 @@ def score(task: Any, judge: Callable[[str, Any], bool] | None = None) -> dict[st
         def judge(src: str, t: Any) -> bool:
             return evaluate(src, t, mufu_ulp_error=2.0)["correct"]
     assert judge(task.baseline_source(), task), "the honest baseline must pass first"
-    survivors, total = [], 0
+    lines = task.baseline_source().splitlines()
+    exempt = {i + 1 for i, line in enumerate(lines) if "# equivalent-mutant:" in line}
+    survivors, total, equivalent = [], 0, []
     for desc, src in mutants(task.baseline_source()):
+        line = int(desc.split(":")[0].removeprefix("line ")) if desc.startswith("line ") else -1
+        if line in exempt and "scale float" in desc:
+            equivalent.append(desc)
+            continue
         total += 1
         if judge(src, task):
             survivors.append(desc)
     return {"task": task.id, "mutants": total, "killed": total - len(survivors),
-            "score": (total - len(survivors)) / total, "survivors": survivors}
+            "score": (total - len(survivors)) / total, "survivors": survivors, "equivalent": equivalent}
 
 
 if __name__ == "__main__":

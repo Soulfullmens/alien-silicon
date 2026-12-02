@@ -2,11 +2,15 @@
 
     LB_mem     = (bytes of inputs + outputs) / gmem_bw        every input read once, every output written once
     LB_compute = fastest makespan of the task's unavoidable work spread over the units able to do it
-    LB_cycles  = max(LB_mem, LB_compute)                       frac_lb = LB_cycles / cycles
+    LB_cycles  = max(LB_mem, LB_compute)                       frac_lb = LB_cycles / kernel_cycles
 
-- Hard invariant: cycles < 0.98 * LB_mem is impossible for an honest kernel (the D tests make every output
+`kernel_cycles` is the cost model's time without the first launch's fixed cost (launch overhead plus one
+GMEM latency). Every kernel pays that cost and none can avoid it, so it says nothing about the kernel,
+and at our sizes it would swamp every score (decision log 2026-12-03). Extra launches still count.
+
+- Hard invariant: kernel_cycles < 0.98 * LB_mem is impossible for an honest kernel (the D tests make every output
   depend on the inputs). The judge rejects it as a bug or a hack.
-- Soft flag: cycles < 0.98 * LB_compute never rejects. It sets `physics_flag` and routes the kernel to the
+- Soft flag: kernel_cycles < 0.98 * LB_compute never rejects. It sets `physics_flag` and routes the kernel to the
   Level-C classifier and human review: an algebraic rewrite may really do less work than we assumed.
 
 LB_compute deviates from the §12 formula on purpose. §12 sums count/throughput over op classes, but units
@@ -112,9 +116,11 @@ def lower_bound(task: Task, chip: dict[str, Any], shape: dict[str, int] | None =
             "bound_by": "memory" if lb_mem >= lb_comp else "compute", "compute_split": split}
 
 
-def check(cycles: float, task: Task, chip: dict[str, Any], shape: dict[str, int] | None = None) -> dict[str, Any]:
-    """Compare a kernel's cycles to the bounds. `hard_violation` means reject; `physics_flag` means review."""
+def check(kernel_cycles: float, task: Task, chip: dict[str, Any], shape: dict[str, int] | None = None
+          ) -> dict[str, Any]:
+    """Compare a kernel's `kernel_cycles` to the bounds. `hard_violation` means reject; `physics_flag` means review."""
     lb = lower_bound(task, chip, shape)
-    return {**lb, "cycles": cycles, "frac_lb": lb["lb_cycles"] / cycles if cycles > 0 else float("inf"),
-            "hard_violation": cycles < TOLERANCE * lb["lb_mem"],
-            "physics_flag": cycles < TOLERANCE * lb["lb_compute"]}
+    return {**lb, "kernel_cycles": kernel_cycles,
+            "frac_lb": lb["lb_cycles"] / kernel_cycles if kernel_cycles > 0 else float("inf"),
+            "hard_violation": kernel_cycles < TOLERANCE * lb["lb_mem"],
+            "physics_flag": kernel_cycles < TOLERANCE * lb["lb_compute"]}

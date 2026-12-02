@@ -6,6 +6,10 @@ bit-identical output both times. A difference means it reads memory it never
 wrote, or it depends on CTA order (a race on real hardware). The interpreter
 separately raises on barrier, async-copy and cross-CTA races.
 
+A passing test reads "pass", or APPROX when the output is inside tolerance but small values
+lost relative accuracy (for example a softmax that drops probabilities below 1e-4). APPROX
+counts as correct; the judge tags the kernel `approximate` so results can be reported apart.
+
 Result keys: "D1" … "S4" for the main shape, "D1@M=64,N=192,K=96" for the others, and
 "D1@timing:M=768,N=768,K=512" for the one test at the task's timing shape (where cycles are
 measured), so a kernel that special-cases that shape is caught.
@@ -18,9 +22,11 @@ import numpy as np
 
 from aliensilicon.interp import run_kernel
 from aliensilicon.ir import Kernel
-from aliensilicon.tasks import DISTRIBUTIONS, Task, check
+from aliensilicon.tasks import DISTRIBUTIONS, Task, check, is_exact
 
 PASS = "pass"
+# Correct, but some small outputs lost relative accuracy (only for tasks with exact_small_values).
+APPROX = "pass (approximate: small values off by more than tau relative)"
 
 
 def run_tests(task: Task, kernel: Kernel, *, seed: int = 0, mufu_ulp_error: float = 0.0,
@@ -41,7 +47,11 @@ def run_tests(task: Task, kernel: Kernel, *, seed: int = 0, mufu_ulp_error: floa
 
 
 def passed(results: dict[str, str]) -> bool:
-    return all(r == PASS for r in results.values())
+    return all(r in (PASS, APPROX) for r in results.values())
+
+
+def approximate(results: dict[str, str]) -> list[str]:
+    return [k for k, r in results.items() if r == APPROX]
 
 
 def _one(task: Task, kernel: Kernel, shape: dict[str, int], inputs: dict[str, np.ndarray], seed: int,
@@ -65,4 +75,6 @@ def _one(task: Task, kernel: Kernel, shape: dict[str, int], inputs: dict[str, np
             return f"output {name} depends on uninitialized memory or CTA order"
         if not check(a[name], ref[name]):
             return f"output {name} wrong (outside tolerance)"
+    if task.exact_small_values and not all(is_exact(a[n], ref[n]) for n in task.outputs):
+        return APPROX
     return PASS

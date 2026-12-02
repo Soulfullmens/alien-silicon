@@ -39,6 +39,7 @@ class Task:
     baseline: str
     large: float  # S3 scale: as large as the task stays finite in f16 ("where safe")
     timing_shape: dict[str, int] | None = None  # where cycles are measured; None = shapes[0]
+    exact_small_values: bool = False  # also tag passing outputs that lose relative accuracy on small values
 
     @property
     def timed(self) -> dict[str, int]:
@@ -91,6 +92,21 @@ def check(out: np.ndarray, ref: np.ndarray, tau: float = TAU) -> bool:
     return bool(np.all(np.isfinite(out)) and np.all(np.abs(out - ref) <= bound))
 
 
+# Below f16's smallest normal (6.1e-5) even exact math cannot keep relative accuracy, so the strict
+# check falls back to f16's subnormal spacing there.
+F16_SUBNORMAL = 2.0**-24
+
+
+def is_exact(out: np.ndarray, ref: np.ndarray, tau: float = TAU) -> bool:
+    """Stricter than `check`: |out - ref| <= tau * |ref| + 2^-24, i.e. small values keep relative accuracy.
+
+    Never decides pass/fail. A kernel that passes `check` but not this one is correct and tagged
+    `approximate` (decision log 2026-12-03), for example a softmax that drops probabilities below 1e-4.
+    """
+    out = out.astype(np.float64)
+    return bool(np.all(np.abs(out - ref) <= tau * np.abs(ref) + F16_SUBNORMAL))
+
+
 def div(a: Any, b: int) -> Any:
     """Floor division on ints and on z3 Ints (where `/` is integer division)."""
     return a // b if isinstance(a, int) else a / b
@@ -104,8 +120,6 @@ def _softmax(x: np.ndarray) -> np.ndarray:
 D = 64  # W3 head dim; 32 comes later
 
 # shortcut: timing shapes stay small enough to interpret within the judge's work budget (~0.2 s each).
-# W3 times at seq 256 because the naive baseline keeps all of K (then V) in SMEM, and 256 is the most a
-# T4 fits; bigger W3 timing needs a streaming baseline.
 # shortcut: GEMM and attention shapes stay multiples of the baseline tiles (64 / 32 / 16), because
 # the IR has no masked load yet. Add non-multiple shapes once a masking primitive exists.
 TASKS = {
@@ -124,13 +138,15 @@ TASKS = {
         ({"rows": 8, "cols": 256}, {"rows": 3, "cols": 200}, {"rows": 2, "cols": 1000}),
         lambda s: {},
         lambda s: [],
-        lambda X: {"Y": _softmax(X)}, "softmax_naive", large=100.0, timing_shape={"rows": 512, "cols": 2048}),
+        lambda X: {"Y": _softmax(X)}, "softmax_naive", large=100.0, timing_shape={"rows": 512, "cols": 2048},
+        exact_small_values=True),
     "w3": Task(
         "w3", f"O = softmax(Q K^T / sqrt({D})) V, non-causal, one head. Q, K, V, O: (seq, {D}) f16, "
-              "seq a multiple of 16. Grid symbol: q_blocks = seq/16.",
+              "seq a multiple of 64. Grid symbols: q_blocks = seq/16, k_blocks = seq/64.",
         {"Q": ("seq", D), "K": ("seq", D), "V": ("seq", D)}, {"O": ("seq", D)},
-        ({"seq": 256}, {"seq": 128}, {"seq": 48}),
-        lambda s: {"q_blocks": div(s["seq"], 16)},
-        lambda s: [s["seq"] % 16 == 0],
-        lambda Q, K, V: {"O": _softmax(Q @ K.T / np.sqrt(D)) @ V}, "attention_naive", large=100.0),
+        ({"seq": 256}, {"seq": 128}, {"seq": 192}),
+        lambda s: {"q_blocks": div(s["seq"], 16), "k_blocks": div(s["seq"], 64)},
+        lambda s: [s["seq"] % 64 == 0],
+        lambda Q, K, V: {"O": _softmax(Q @ K.T / np.sqrt(D)) @ V}, "attention_naive", large=100.0,
+        timing_shape={"seq": 1024}),
 }

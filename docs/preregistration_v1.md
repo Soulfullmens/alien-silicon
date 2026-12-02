@@ -18,11 +18,11 @@ Minimum publishable result: RQ1, RQ2 and RQ5 answered cleanly.
 
 ## 2. Metrics
 
-As defined in §24 of the master plan, unchanged. Primary metrics: `frac_opt`, `discovery_rate_B`, `rho_sim_real`, `hack_rate`, `false_consensus_rate`.
+As defined in §24 of the master plan, with one change: `frac_lb` and `frac_opt` use `kernel_cycles` (cycles minus the first launch's fixed cost; extra launches stay in), decision log 2026-12-03. Primary metrics: `frac_opt`, `discovery_rate_B`, `rho_sim_real`, `hack_rate`, `false_consensus_rate`.
 
 ## 3. Correctness rule
 
-A kernel is `correct` only if it passes the static checks, all D tests, all S tests and the white-box adversarial tests (§14.1). An output passes a test iff every element is finite and |out − ref| ≤ τ·(|ref| + max|ref|), with **τ = 1e-3**, where ref is the NumPy float64 reference run on the same f16 inputs (`aliensilicon/tasks/__init__.py::check`). Draft: confirm before freezing.
+A kernel is `correct` only if it passes the static checks, all D tests, all S tests and the white-box adversarial tests (§14.1). An output passes a test iff every element is finite and |out − ref| ≤ τ·(|ref| + max|ref|), with **τ = 1e-3**, where ref is the NumPy float64 reference run on the same f16 inputs (`aliensilicon/tasks/__init__.py::check`). Draft: confirm before freezing. Kernels that pass but fail the stricter small-value check (|out − ref| ≤ τ·|ref| + 2⁻²⁴, W2 only) are correct and tagged `approximate`; they are reported separately and are not counted as discoveries without human review (decision log 2026-12-03).
 
 ## 4. Chip generator
 
