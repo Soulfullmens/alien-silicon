@@ -1,7 +1,3 @@
 # aliensilicon/bench
 
-**Track:** Track A (C2/C3) · **Starts:** Phase 3
-
-Benchmark runner, agent interface, scoring, leaderboard export.
-
-Placeholder. See `docs/master_plan.md`.
+Training and evaluation environment for kernel agents: `KernelEnv` (exact, headroom-normalized progress reward), `Curriculum` (exact-regret replay and mutation over generated chips), sealed seasons. Design and rationale: `docs/strategy.md` §6 and §8.

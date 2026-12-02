@@ -1,0 +1,72 @@
+"""Sim-to-real check (Gate G2, early): does the cost model rank real GPU kernels correctly?
+
+Step 1, on a machine with an NVIDIA GPU (sm_80+ for tensor cores; a free Colab/Kaggle T4 measures the
+FMA path, since Triton has no T4 tensor-core support):
+
+    pip install -e ".[gpu]"
+    python analysis/sim2real.py measure --out analysis/results/real_<gpu>.json
+
+Step 2, anywhere (CPU is fine):
+
+    python analysis/sim2real.py compare analysis/results/real_<gpu>.json --chip <profile>
+
+Prints Spearman rho between simulated kernel_cycles and measured time over the 27 GEMM tilings.
+Gate G2 passes at rho >= 0.8; 0.6-0.8 is moderate fidelity (master plan I-9).
+"""
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+SHAPE = {"M": 2048, "N": 2048, "K": 2048}
+
+
+def spearman(a: list[float], b: list[float]) -> float:
+    ra = np.argsort(np.argsort(a)).astype(float)
+    rb = np.argsort(np.argsort(b)).astype(float)
+    return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("measure")
+    m.add_argument("--out", type=Path, required=True)
+    m.add_argument("--num-stages", type=int, default=1, help="1 matches the IR kernels (no pipelining)")
+    c = sub.add_parser("compare")
+    c.add_argument("real", type=Path)
+    c.add_argument("--chip", required=True)
+    a = ap.parse_args()
+
+    from aliensilicon.search import GEMM_TILES
+
+    if a.cmd == "measure":
+        from backends.triton import measure
+
+        r = measure(SHAPE, list(GEMM_TILES), num_stages=a.num_stages)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(json.dumps(r, indent=1) + "\n")
+        print(json.dumps(r, indent=1))
+        return
+
+    from aliensilicon.chips import load_chip
+    from aliensilicon.search import sweep
+
+    real = json.loads(a.real.read_text())
+    shape = real["shape"]
+    sim = sweep(load_chip(a.chip), shape)
+    ok = {t: v["ms"] for t, v in real["results"].items() if v.get("correct")}
+    wrong = [t for t, v in real["results"].items() if "correct" in v and not v["correct"]]
+    common = sorted(set(sim) & set(ok))
+    rho = spearman([sim[t] for t in common], [ok[t] for t in common])
+    print(f"{real['device']} (sm_{''.join(map(str, real['capability']))}), {len(common)} variants, "
+          f"chip profile {a.chip}")
+    print(f"Spearman rho = {rho:.3f}  ->  G2 {'PASS' if rho >= 0.8 else 'moderate' if rho >= 0.6 else 'FAIL'}")
+    print(f"real best {min(ok, key=ok.get)}, simulated best {min(sim, key=sim.get)}")
+    if wrong:
+        print(f"WRONG RESULTS on GPU (must be fixed before any claim): {wrong}")
+
+
+if __name__ == "__main__":
+    main()

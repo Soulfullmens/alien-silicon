@@ -126,10 +126,11 @@ TASKS = {
     "w1": Task(
         "w1", "C = A @ B. A: (M,K) f16, B: (K,N) f16, C: (M,N) f16, f32 accumulation. "
               "M, N multiples of 64 and K a multiple of 32. Grid symbols: m_tiles = M/64, n_tiles = N/64, "
-              "k_tiles = K/32.",
+              "k_tiles = K/32, m_tiles32 = M/32, n_tiles32 = N/32, k_tiles16 = K/16.",
         {"A": ("M", "K"), "B": ("K", "N")}, {"C": ("M", "N")},
         ({"M": 128, "N": 128, "K": 128}, {"M": 64, "N": 192, "K": 96}, {"M": 192, "N": 64, "K": 32}),
-        lambda s: {"m_tiles": div(s["M"], 64), "n_tiles": div(s["N"], 64), "k_tiles": div(s["K"], 32)},
+        lambda s: {"m_tiles": div(s["M"], 64), "n_tiles": div(s["N"], 64), "k_tiles": div(s["K"], 32),
+                   "m_tiles32": div(s["M"], 32), "n_tiles32": div(s["N"], 32), "k_tiles16": div(s["K"], 16)},
         lambda s: [s["M"] % 64 == 0, s["N"] % 64 == 0, s["K"] % 32 == 0],
         lambda A, B: {"C": A @ B}, "gemm_naive", large=10.0, timing_shape={"M": 768, "N": 768, "K": 512}),
     "w2": Task(

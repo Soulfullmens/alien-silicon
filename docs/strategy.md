@@ -1,6 +1,6 @@
 # Strategy: where Alien Silicon fits, and what we build next
 
-Written 2026-12-03 after a literature and industry sweep. Re-check every 2 weeks (master plan I-18).
+Written 2026-12-03 after a literature and industry sweep. Re-check every 2 weeks (master plan I-18). §6–§9 added the same day after review.
 
 ## 1. What the field already has (late 2026)
 
@@ -34,7 +34,7 @@ The whole idea fails if one kernel is best on every chip. `analysis/diversity.py
 
 | Result | Value |
 |---|---|
-| Distinct winning tilings | **16** of 27 |
+| Distinct winning tilings | **13** of 27 (16 before the SMEM model was corrected against Triton) |
 | Share of chips won by the most common tiling | 26% |
 | T4-tuned kernel on alien chips, median fraction of the best | **0.70** |
 | Chips where the T4-tuned kernel is below 0.8 of the best | 69% |
@@ -65,3 +65,61 @@ Winners follow the hardware in the expected direction (tiny register files → 3
 - Premise: fewer than 5 distinct winners per 100 chips with cost model v2 and the agent's kernels → generator too narrow, so widen it or stop.
 - Signal: frontier models score within 5% on familiar vs alien chips → there is no invention gap to measure.
 - Transfer: see step 4.
+
+## 6. Upgrades: from "entry ticket" to a position others cannot copy cheaply
+
+Three things no paper above has together. Each is built and tested (`tests/test_bench.py`).
+
+**(a) No fixed benchmark at all.** Fixed sets get fingerprinted. We replace "the test set" with a process:
+- *Sealed seasons:* public chips come from a secret per-season seed, committed by hash before the season and revealed after (`bench.season_seed`, `bench.commitment`). The generator is public; the chips are not knowable in advance; anyone can audit afterwards.
+- *Adaptive curriculum:* prioritized level replay (Jiang et al. 2021) plus ACCEL-style mutation (Parker-Holder et al. 2022) over generated chips (`bench.Curriculum`). Those methods must *estimate* regret; we compute it exactly, because we know each chip's best known kernel. Chips an agent is worst at are replayed and mutated into neighbours, and fresh chips keep arriving.
+
+**(b) An exact progress reward instead of an estimated one.** Your reference, *Progress Advantage*, recovers A* = Q* − V* = β·log(π_RL/π_ref) from an RL-trained policy. *Rewarding Progress* (Setlur et al.), iStar, SPA-RL and DM-PRM all estimate step-level progress for the same reason: the optimum is unknown. Here it is measured:
+
+    Phi(s) = log(T_base / T_best_verified(s))        r_t = (Phi(s_t+1) − Phi(s_t)) / log(T_base / T*)
+
+- *Exact:* T comes from the verified judge plus the cost model, and T* from the family search.
+- *Policy-safe:* it is potential-based shaping (Ng, Harada, Russell 1999), so the optimal policy is unchanged.
+- *Headroom-normalized:* the episode return is exactly the fraction of the available speedup captured (1.0 = optimum, above 1 = beat the family, a candidate discovery). A step on an easy chip and on a hard chip are comparable, which group-relative RL (GRPO) otherwise lacks across heterogeneous problems.
+- *Hack-proof by construction:* only a verified, physically possible kernel can move Phi.
+
+Note on the formula: taken literally, A* = Q* − V* is 0 for every action in our setting when the budget is unlimited, because an optimal agent always reaches T* and the reward telescopes. The useful quantity is progress toward T* under a budget, which is what Phi measures. And because Phi is exact, it is **ground truth for evaluating implicit step-reward methods**: run progress advantage, iStar or SPA on our trajectories and measure how well their estimates match the true per-step progress. No other environment can offer that measurement.
+
+**(c) A real-hardware path checked by a real toolchain, not assumed.** The GEMM family lowers to Triton (`backends/triton`) and compiles here for real GPU targets without a GPU:
+- the cost model's SMEM use now matches the Triton 3.9 compiler on all 27 tilings (it did not before: compilers stage the tensor-core output tile through SMEM; fixed);
+- **finding:** Triton emits no tensor-core instructions for the T4 (sm_75: 1,024 scalar FMAs, 0 `mma.sync`; sm_80: 16 `mma.sync`). A T4 measured through Triton is an FMA-only chip, so sm_80+ is the honest anchor for the MMA model, or the CUDA C++ backend for T4 tensor cores;
+- `analysis/sim2real.py measure` times all 27 tilings on a real GPU and checks each result; `compare` gives Spearman ρ against the simulator (Gate G2 at ρ ≥ 0.8).
+
+## 7. Disadvantages of what we have, and the fix for each
+
+| Disadvantage | Status | Fix |
+|---|---|---|
+| Cost model and profiles are not yet checked against a real GPU timing | **Open, needs a GPU** | `sim2real.py` on an sm_80+ GPU; fit the overlap and launch parameters; publish ρ. If ρ < 0.6, cost model v2 before any claim. |
+| Diversity could be an artifact of the model | Open | Re-run the premise test with the calibrated profile and cost model v2; kill criterion in §5 |
+| Generated chips may be physically implausible (every parameter ×¼–×4 independently, so compute-to-bandwidth ratios far outside any real chip) | Open | Constrain the generator with ratios measured from public spec sheets of real accelerators (roofline ridge point, SMEM per flop, …), with each source cited; reject chips outside the real range ×2 |
+| Optimum is only the best of one family (27 GEMM tilings) | Partly fixed | `search.family_optimum` exists; add pipelined, split-K and swizzled families; report "beats family" as a candidate discovery, never as optimal |
+| Tile sizes were locked by the task's grid symbols; legal fast kernels could not be expressed | **Fixed** | W1 exposes every tile size that divides all valid shapes (8 tilings, all judged correct). 128-wide tiles need a masked load: next IR addition |
+| Judge rejected a correct 32×32×16 GEMM as "too slow to interpret" | **Fixed** | Budget recalibrated: 2e9 → 8e9 units (still deterministic; ≈5 s worst case) |
+| The IR is a language nobody writes production code in | Partly fixed | Triton lowering for the GEMM family now; a general IR → Triton/TileLang lowering next, so every agent kernel becomes a runnable GPU kernel |
+| Only 3 small tasks | Open | Add W5 (norm), W6 (fused epilogue), causal W3, decode attention, sized for the interpreter |
+| No LLM agent has been run yet | **Open, needs an API key** | First leaderboard (§5 step 1) |
+| The literature review used abstracts and summaries | Open | Read KernelCraft, KernelShift, Contour, Progress Advantage and Gaming-Without-an-Attacker in full; try KernelCraft's code before claiming we beat it |
+
+## 8. Self-improving RL loop (design; the environment parts are built)
+
+1. **Policy:** any LLM agent. Episodes come from `Curriculum` (fresh, replayed and mutated chips).
+2. **Reward:** headroom-normalized exact progress, as above. Train with GRPO groups *per chip* (same chip, several attempts), so advantages compare attempts on the same hardware.
+3. **Self-improvement without weights:** every verified kernel that captures headroom on some chip goes into a skill library keyed by the chip features that made it win (e.g. "tiny SMEM → short K step"). Agents retrieve from it on new chips. Only the judge can add an entry, so the library cannot be polluted by hacks.
+4. **Self-play on the hardware side:** the curriculum's mutation step is an adversary that searches for chips where the current policy has the most regret. Exact regret makes this minimax-regret environment design without the usual estimation error.
+5. **Real-hardware loop:** periodically lower the best kernels to Triton and time them on a GPU; mismatches between simulated and real rankings recalibrate the chip profile, so the simulator improves with use.
+
+Weight training (steps 2–4 at scale) needs GPUs we do not have here; everything the loop needs from the environment runs on a CPU today.
+
+## 9. What we need
+
+| Need | Why | Cost |
+|---|---|---|
+| An LLM API key and a spending cap | First leaderboard; first agent trajectories | ~$20–50 for 3 tasks × 24 chips × 8 steps |
+| One sm_80+ GPU for ~30 minutes (Colab L4/A100, Lambda, RunPod, or yours) | `sim2real.py measure`: the first real anchor | a few dollars; a free T4 only checks the FMA path |
+| A decision on generator realism data | Which real accelerators to anchor the ratios on | none |
+| GPU time for weight training (later) | RL on a small open model | not needed until the leaderboard shows a gap |

@@ -2,6 +2,15 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-03 · RL environment, real-hardware path, two judge fixes
+
+1. **`aliensilicon/bench`:** `KernelEnv` (exact, headroom-normalized progress reward; rejected kernels earn 0), `Curriculum` (exact-regret prioritized replay + mutation over generated chips), sealed seasons (seed commitment). See `strategy.md` §6.
+2. **`aliensilicon/search`:** the GEMM tiling family as one source template used by the search, the environment and the analysis; `family_optimum` per chip.
+3. **W1 grid symbols widened** (m_tiles32, n_tiles32, k_tiles16): an agent could not express 32-wide tiles before. All 8 legal tilings pass the judge.
+4. **Interpreter work budget 2e9 → 8e9:** the old budget rejected a correct 32×32×16 GEMM at the timing shape (1.3 s real time). Still deterministic.
+5. **SMEM model corrected against the real Triton compiler:** a kernel with `mma` reserves max(allocations, largest 2-D register tile it stores). Premise test now 13 distinct winners (was 16).
+6. **Triton backend (`backends/triton`)** for real GPUs, compiled here for sm_75/80/89. Finding: no tensor cores on sm_75 through Triton.
+
 ## 2026-12-03 · Strategy after the literature sweep (see `strategy.md`)
 
 1. **Repositioned as "Procgen for kernel agents".** KernelCraft, KernelShift, SOL-ExecBench and a dozen judge-hardening papers already cover "AI on a new chip", physics bounds and robust verification. The verified open gap is training and measuring *adaptation* across procedurally generated hardware, on CPU only.

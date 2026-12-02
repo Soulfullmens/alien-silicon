@@ -152,9 +152,17 @@ def register_pressure(k: Kernel, dims: dict[str, int], lanes: int) -> int:
 
 
 def check_fits(k: Kernel, chip: dict[str, Any], dims: dict[str, int]) -> dict[str, int]:
-    """Raise CostError unless the kernel can launch on the chip; returns its SMEM/TMEM bytes per CTA."""
-    smem = tmem = 0
-    for op in _walk(k.body):
+    """Raise CostError unless the kernel can launch on the chip; returns its SMEM/TMEM bytes per CTA.
+
+    A kernel that uses `mma` also needs SMEM to re-layout each 2-D register tile it stores to GMEM
+    (tensor-core fragments are not in a coalesced order). Real compilers reuse the staging buffers for
+    it, so SMEM = max(allocations, largest such store). Checked against Triton 3.9 for sm_80 on all 27
+    GEMM tilings (tests/test_triton_backend.py).
+    """
+    smem = tmem = epilogue = 0
+    ops = _walk(k.body)
+    has_mma = any(op.kind == "mma" for op in ops)
+    for op in ops:
         for vid in op.outputs:
             v = k.values[vid]
             if v.dtype not in chip["dtypes"] and v.dtype != "bool":
@@ -164,10 +172,15 @@ def check_fits(k: Kernel, chip: dict[str, Any], dims: dict[str, int]) -> dict[st
             size = math.prod(_concrete(v.shape, dims)) * WIDTH[v.dtype]
             smem += size if v.space == "SMEM" else 0
             tmem += size if v.space == "TMEM" else 0
+        elif op.kind == "store" and has_mma:
+            src = k.values[int(op.inputs[0][1:])]
+            if src.space == "RMEM" and len(src.shape) == 2:
+                epilogue = max(epilogue, math.prod(_concrete(src.shape, dims)) * WIDTH[src.dtype])
         elif op.kind == "mufu" and op.attrs["op"] not in chip["mufu"]["ops"]:
             raise CostError(f"{k.name}: mufu {op.attrs['op']} is not supported by chip {chip['name']}")
         elif op.kind in ("async_copy", "wait") and not chip["async_copy"]:
             raise CostError(f"{k.name}: chip {chip['name']} has no async copy")
+    smem = max(smem, epilogue)
     if k.threads > chip["max_threads_per_cta"]:
         raise CostError(f"{k.name}: {k.threads} threads > max_threads_per_cta {chip['max_threads_per_cta']}")
     if smem > chip["smem_per_cta_max_bytes"]:

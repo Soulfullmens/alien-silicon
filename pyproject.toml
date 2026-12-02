@@ -17,15 +17,17 @@ aliensilicon = "aliensilicon.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.5"]
+gpu = ["triton>=3.4", "torch>=2.4"]  # real-hardware backend (backends/triton)
 
 [tool.setuptools.packages.find]
-include = ["aliensilicon*", "judge*"]
+include = ["aliensilicon*", "judge*", "backends*", "analysis*"]
 
 [tool.setuptools.package-data]
 "aliensilicon.chips" = ["schema.json", "profiles/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+filterwarnings = ["ignore:TRITON_DEFAULT_FP_FUSION is unset"]
 
 [tool.ruff]
 line-length = 120

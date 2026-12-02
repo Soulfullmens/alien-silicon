@@ -33,8 +33,8 @@ class InterpError(Exception):
 # Hard caps so a hostile kernel cannot hang or OOM the judge.
 MAX_TILE_ELEMENTS = 1 << 20  # per SMEM/RMEM/TMEM alloc
 MAX_CTAS = 1 << 16
-DEFAULT_WORK_BUDGET = 2 * 10**9  # element-ops per run; each op also costs OP_OVERHEAD
-OP_OVERHEAD = 10_000  # ~10 us of Python dispatch per op: caps a run at ~200k ops (~2 s)
+DEFAULT_WORK_BUDGET = 8 * 10**9  # ~5 s worst case; 2e9 rejected a legal 32x32x16 GEMM at the timing shape (1.3 s)
+OP_OVERHEAD = 10_000  # per op, on top of the elements it produces: caps a run at ~800k ops
 
 
 class _Budget:

@@ -1,0 +1,30 @@
+"""The real-hardware path is checked with the real Triton compiler (no GPU needed)."""
+import pytest
+
+pytest.importorskip("triton")
+
+from aliensilicon.chips import load_chip  # noqa: E402
+from aliensilicon.cost import check_fits  # noqa: E402
+from aliensilicon.search import GEMM_TILES, gemm_dims, gemm_variant  # noqa: E402
+from backends.triton import compile_report  # noqa: E402
+
+
+def test_smem_model_matches_the_triton_compiler():
+    chip = load_chip("blackwell-like-guess")
+    for t in GEMM_TILES:
+        ours = check_fits(gemm_variant(*t), chip, gemm_dims({"M": 512, "N": 512, "K": 512}, *t))["smem"]
+        assert compile_report(*t, arch=80)["smem_bytes"] == ours, t
+
+
+def test_tensor_cores_on_sm80_but_not_on_t4():
+    """Known Triton limit: tl.dot lowers to scalar FMAs on sm_75. If this changes, re-anchor the T4."""
+    assert compile_report(64, 64, 32, arch=80)["mma_sync"] > 0
+    t4 = compile_report(64, 64, 32, arch=75)
+    assert t4["mma_sync"] == 0 and t4["fma_f32"] > 0
+
+
+def test_spearman():
+    from analysis.sim2real import spearman
+
+    assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert spearman([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)

@@ -1,7 +1,3 @@
 # aliensilicon/search
 
-**Track:** Track A · **Starts:** Phase 2
-
-Ground-truth search: schedule families, exhaustive, CP-SAT (§16).
-
-Placeholder. See `docs/master_plan.md`.
+Ground-truth search (§16). First family: 27 tiled GEMM variants (`GEMM_TILES`), 8 of them legal for W1 (`W1_TILES`), one source template (`gemm_source`), and `family_optimum(chip, shape)`. The optimum is of the family, not of all programs.

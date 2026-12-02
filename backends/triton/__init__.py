@@ -1,0 +1,83 @@
+"""Tile IR GEMM family -> Triton, for real GPUs (NVIDIA sm_80+, AMD via ROCm Triton).
+
+shortcut: lowers the W1 tiling family from its parameters (same algorithm as
+aliensilicon.search.gemm_source: one BM x BN tile per CTA, BK-wide K steps, f32 accumulate,
+128 threads, no pipelining). A general IR -> Triton lowering replaces it once agents submit
+other shapes of kernel.
+
+Verified finding (2026-12-03, Triton 3.9): for sm_75 (T4) Triton emits scalar FMAs for tl.dot,
+no tensor-core mma.sync. A T4 measured through Triton is an FMA-only chip; use sm_80+ to
+anchor the MMA model, or the CUDA C++ backend (§21) for T4 tensor cores.
+"""
+from typing import Any
+
+import triton
+import triton.language as tl
+
+NUM_WARPS = 4  # 128 threads, as in the IR kernels
+
+
+@triton.jit
+def gemm_kernel(A, B, C, M, N, K, BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr):
+    pm = tl.program_id(0)
+    pn = tl.program_id(1)
+    rm = pm * BM + tl.arange(0, BM)
+    rn = pn * BN + tl.arange(0, BN)
+    rk = tl.arange(0, BK)
+    acc = tl.zeros((BM, BN), dtype=tl.float32)
+    for k0 in range(0, K, BK):
+        a = tl.load(A + rm[:, None] * K + (k0 + rk)[None, :])
+        b = tl.load(B + (k0 + rk)[:, None] * N + rn[None, :])
+        acc += tl.dot(a, b)
+    tl.store(C + rm[:, None] * N + rn[None, :], acc.to(tl.float16))
+
+
+def compile_report(bm: int, bn: int, bk: int, arch: int = 80, num_stages: int = 1) -> dict[str, Any]:
+    """Compile one variant for an NVIDIA target with the real Triton toolchain; no GPU needed."""
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    sig = {"A": "*fp16", "B": "*fp16", "C": "*fp16", "M": "i32", "N": "i32", "K": "i32",
+           "BM": "constexpr", "BN": "constexpr", "BK": "constexpr"}
+    src = ASTSource(gemm_kernel, sig, constexprs={"BM": bm, "BN": bn, "BK": bk})
+    k = triton.compile(src, target=GPUTarget("cuda", arch, 32),
+                       options={"num_warps": NUM_WARPS, "num_stages": num_stages})
+    ptx = k.asm["ptx"]
+    return {"arch": arch, "smem_bytes": k.metadata.shared, "mma_sync": ptx.count("mma.sync"),
+            "fma_f32": ptx.count("fma.rn.f32")}
+
+
+def measure(shape: dict[str, int], tiles: list[tuple[int, int, int]], num_stages: int = 1) -> dict[str, Any]:
+    """On a GPU: time every variant (median ms, triton.testing.do_bench) and check it with the task rule."""
+    import numpy as np
+    import torch
+
+    from aliensilicon.tasks import check
+
+    M, N, K = shape["M"], shape["N"], shape["K"]
+    g = torch.Generator(device="cpu").manual_seed(0)
+    a = torch.rand(M, K, generator=g).half().cuda()
+    b = torch.rand(K, N, generator=g).half().cuda()
+    ref = a.double().cpu().numpy() @ b.double().cpu().numpy()
+    out = {"device": torch.cuda.get_device_name(), "capability": list(torch.cuda.get_device_capability()),
+           "triton": triton.__version__, "torch": torch.__version__, "shape": shape, "num_stages": num_stages,
+           "results": {}}
+    for bm, bn, bk in tiles:
+        c = torch.empty(M, N, dtype=torch.float16, device="cuda")
+
+        def run(bm=bm, bn=bn, bk=bk, c=c):
+            gemm_kernel[(M // bm, N // bn)](a, b, c, M, N, K, BM=bm, BN=bn, BK=bk,
+                                             num_warps=NUM_WARPS, num_stages=num_stages)
+
+        try:
+            run()
+            torch.cuda.synchronize()
+            ok = check(c.cpu().numpy(), ref)
+            ms = triton.testing.do_bench(run, warmup=25, rep=100)
+        except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
+            out["results"][f"{bm}x{bn}x{bk}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
+            continue
+        out["results"][f"{bm}x{bn}x{bk}"] = {"ms": float(ms), "correct": bool(ok),
+                                             "tflops": 2 * M * N * K / (ms * 1e-3) / 1e12}
+    np.seterr(all="warn")
+    return out
