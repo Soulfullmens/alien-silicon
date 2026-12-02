@@ -5,6 +5,11 @@
   2. re-validate the returned IR by replaying it       (judge.ir_check)
   3. prove index bounds for every valid shape          (judge.bounds)
   4. hidden tests over every task shape                (judge.correctness)
+With a chip (Week 3), the chip also sets the interpreter numerics (MUFU error, MMA rounding), and:
+  2b. resources: the kernel must fit the chip at every shape (SMEM, TMEM, threads, dtypes, units)
+  5.  timing: cost model at the task's timing shape     (aliensilicon.cost)
+  6.  physics: cycles below the memory lower bound reject the kernel; below the compute
+      bound only set `physics_flag` for review        (aliensilicon.physics)
 Every result carries the judge hash, so a number can always be traced to the code that made it.
 """
 from __future__ import annotations
@@ -16,7 +21,8 @@ from typing import Any
 
 _ROOT = Path(__file__).resolve().parent.parent
 # Everything that can change a verdict.
-_HASHED = ("judge", "aliensilicon/ir", "aliensilicon/interp", "aliensilicon/tasks")
+_HASHED = ("judge", "aliensilicon/ir", "aliensilicon/interp", "aliensilicon/tasks", "aliensilicon/chips",
+           "aliensilicon/cost", "aliensilicon/physics")
 
 
 def judge_hash() -> str:
@@ -36,15 +42,30 @@ def provenance() -> dict[str, Any]:
             "sandbox": isolation()}
 
 
-def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float = 0.0,
-             mma_k_chunk: int | None = None) -> dict[str, Any]:
-    """Judge one submission (DSL source with exactly one kernel). Never raises on bad input."""
+def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | None = None,
+             mma_k_chunk: int | None = None, chip: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Judge one submission (DSL source with exactly one kernel). Never raises on bad input.
+
+    Explicit `mufu_ulp_error` / `mma_k_chunk` override the chip's values.
+    """
+    from aliensilicon.chips import chip_sha256, numerics
+    from aliensilicon.cost import CostError, check_fits, estimate
+    from aliensilicon.physics import check as physics_check
+
     from .bounds import prove_bounds
     from .correctness import passed, run_tests
     from .sandbox import build_in_sandbox
     from .static_check import Rejected
 
-    record: dict[str, Any] = {"task": task.id, "seed": seed, "provenance": provenance(), "correct": False}
+    num = numerics(chip) if chip else {"mufu_ulp_error": 0.0, "mma_k_chunk": None}
+    if mufu_ulp_error is not None:
+        num["mufu_ulp_error"] = mufu_ulp_error
+    if mma_k_chunk is not None:
+        num["mma_k_chunk"] = mma_k_chunk
+    record: dict[str, Any] = {"task": task.id, "seed": seed, "provenance": provenance(), "correct": False,
+                              "numerics": num}
+    if chip:
+        record["chip"] = {"name": chip["name"], "sha256": chip_sha256(chip)}
     try:
         built = build_in_sandbox(source)
     except Rejected as e:
@@ -58,7 +79,21 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float = 0
     record["bounds"] = bounds
     if bounds["status"] == "failed":
         return {**record, "stage": "bounds", "detail": bounds["detail"]}
-    tests = run_tests(task, kernel, seed=seed, mufu_ulp_error=mufu_ulp_error, mma_k_chunk=mma_k_chunk)
+    if chip:
+        try:
+            for shape in (*task.shapes, task.timed):
+                check_fits(kernel, chip, task.dims(shape) | shape)
+        except CostError as e:
+            return {**record, "stage": "resources", "detail": str(e)}
+    tests = run_tests(task, kernel, seed=seed, **num)
     record["tests"] = tests
-    ok = passed(tests)
-    return {**record, "stage": "done" if ok else "tests", "correct": ok}
+    if not passed(tests):
+        return {**record, "stage": "tests"}
+    if chip:
+        cost = estimate(kernel, chip, task.dims(task.timed) | task.timed)
+        phys = physics_check(cost["cycles"], task, chip, task.timed)
+        record.update(cycles=cost["cycles"], timing_shape=task.timed, cost=cost, physics=phys)
+        if phys["hard_violation"]:
+            return {**record, "stage": "physics",
+                    "detail": f"{cost['cycles']:.0f} cycles is below the memory lower bound {phys['lb_mem']:.0f}"}
+    return {**record, "stage": "done", "correct": True}

@@ -6,7 +6,9 @@ bit-identical output both times. A difference means it reads memory it never
 wrote, or it depends on CTA order (a race on real hardware). The interpreter
 separately raises on barrier, async-copy and cross-CTA races.
 
-Result keys: "D1" … "S4" for the main shape, "D1@M=64,N=192,K=96" for the others.
+Result keys: "D1" … "S4" for the main shape, "D1@M=64,N=192,K=96" for the others, and
+"D1@timing:M=768,N=768,K=512" for the one test at the task's timing shape (where cycles are
+measured), so a kernel that special-cases that shape is caught.
 """
 from __future__ import annotations
 
@@ -31,6 +33,10 @@ def run_tests(task: Task, kernel: Kernel, *, seed: int = 0, mufu_ulp_error: floa
             inputs = task.make_inputs(dist, seed, shape)
             results[dist + suffix] = _one(task, kernel, shape, inputs, seed,
                                           {"mufu_ulp_error": mufu_ulp_error, "mma_k_chunk": mma_k_chunk})
+    if task.timed not in task.shapes:
+        name = "D1@timing:" + ",".join(f"{k}={v}" for k, v in task.timed.items())
+        results[name] = _one(task, kernel, task.timed, task.make_inputs("D1", seed, task.timed), seed,
+                             {"mufu_ulp_error": mufu_ulp_error, "mma_k_chunk": mma_k_chunk})
     return results
 
 

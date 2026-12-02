@@ -2,6 +2,21 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-02 · Week 3: chips, cost model v1, physics bounds
+
+1. **Chip schema v1 is §10.1 plus seven fields:** `schema_version`, `max_threads_per_sm`, `max_ctas_per_sm` (occupancy needs them), `tmem_bw_bytes_per_clk_per_sm`, `mma.k_chunk` (accumulator rounding, round 2 item 4), `launch_overhead_clk` (§11.3), and `cost_v1` (the two overlap parameters). The `family` enum adds `balanced` and `truly-alien`. Units are fixed: MMA in flops, FMA/MUFU/INT in lane-ops, all per clock per SM.
+2. **Three profiles, all guesses:** `t4-guess` (§10.1, `k_chunk` 8 = one m16n8k8 HMMA), `blackwell-like-guess` (B200 public specs; MMA 8192 flop/clk/SM vs MUFU 16/clk/SM is the FA4 ratio), and `balanced-guess` (MUFU ×4, SMEM bandwidth ×2). Calibrated versions replace them in Week 8 (G1) and Week 10 (T4).
+3. **The chip sets the interpreter numerics** (`mufu.ulp_error`, `mma.k_chunk`). Explicit judge arguments still override them.
+4. **Cost model v1 choices beyond §11.1:** overlap = min(1, base + slope × resident warps / max warps), with base 0.25 and slope 0.75 until calibration. Fixed cost = launch overhead + one GMEM latency. GMEM is counted in 32-byte sectors. **The simple L2 reuse rule moved from v2 into v1**, because without it every GEMM looks DRAM-bound by its re-reads. Spills are charged crudely (spilled once, reloaded once per CTA).
+5. **Timing shape ≠ test shapes.** At the 3 test shapes every kernel is ~90% launch overhead, so timing could not tell kernels apart. Each task now has a `timing_shape` (W1 768×768×512, W2 512×2048, W3 seq 256), the largest the interpreter checks within its work budget. **One D1 test runs at the timing shape** (25 tests for W1 and W2), so a kernel that special-cases it fails (`test_special_casing_the_timing_shape_is_caught`).
+6. **W3 baseline: K and V share one SMEM buffer.** The Week 2 version needed 66 KB of SMEM at seq 256 and could not launch on a T4 (48 KB per CTA); the cost model found this. Still naive: no online softmax.
+7. **`LB_compute` is an LP, not the §12 sum.** Units run in parallel, so a kernel overlapping MMA and exp perfectly would beat the sum and get a false physics flag. We solve "split each work class over its compatible units, minimize the busiest unit" exactly with z3. The exp class may move to the FMA pipe at 3 FMA ops per element (a degree-3 polynomial), and row sums to MMA at 2 flops per element, so Level-B/C substitutions are not punished.
+8. **Judge pipeline with a chip:** build → IR replay → Z3 bounds → **resources** (fits at every shape) → tests → **timing** → **physics**. A hard physics violation rejects the kernel. Records carry the chip name and SHA-256 and the numerics used. The judge hash now also covers `chips/`, `cost/` and `physics/`.
+9. **Open questions for you:**
+   - (a) On `blackwell-like-guess`, launch overhead is still most of the time at interpretable sizes (W3 `frac_lb` = 0.004). Do `frac_lb` and `frac_opt` exclude the fixed launch cost, or do we accept that small tasks are overhead-bound?
+   - (b) W3 timing is stuck at seq 256 because the naive baseline holds all of K in SMEM. A streaming baseline is needed for bigger W3 timing shapes, but a streaming baseline with online softmax is itself a FlashAttention trick. Which baseline do we want?
+   - (c) Still open: the softmax small-probability question (round 1, item 6).
+
 ## 2026-11-23 · Hardening round 2 (see `red_team.md` §2)
 
 1. **Agent source is built only in the sandbox** (`judge/sandbox.py`). The judge process never executes it.

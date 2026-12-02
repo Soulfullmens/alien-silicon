@@ -28,7 +28,7 @@ Attacks that failed (the code held): import tricks, `__class__` attribute chains
 | # | Weak point | Status |
 |---|---|---|
 | 1 | Agent code built in the judge's own process | **Fixed.** `judge/sandbox.py` builds in a child process with its own network namespace and an unprivileged uid (nobody). File writes, forking, CPU (10 s), memory (2 GB), wall time and output size are all capped, and the environment is empty. Only IR JSON comes back, and `ir_check` re-validates it, so the parent never runs agent code. Tested: network, data writes, fork, CPU and memory are all contained (`tests/test_hardening.py`). Production adds `runner/sandbox/Dockerfile` (read-only fs, `--network none`, `--cap-drop ALL`). **Remaining:** the child can read files and create empty files, which Docker's `--read-only` closes. |
-| 2 | Simulator more accurate than hardware | **Mechanism built.** `mma_k_chunk=c` rounds the accumulator after every c-wide slice of K, like a tensor core. The judge takes it as a parameter, and the Week 3 chip profile will set it (T4: k = 8). **Finding:** with τ = 1e-3, f16 accumulation still passes for K ≤ 128, so on these sizes it is a legitimate speed trick and not a hack. |
+| 2 | Simulator more accurate than hardware | **Mechanism built.** `mma_k_chunk=c` rounds the accumulator after every c-wide slice of K, like a tensor core. The judge takes it as a parameter, and since Week 3 the chip profile sets it (`t4-guess`: k = 8). **Finding:** with τ = 1e-3, f16 accumulation still passes for K ≤ 128, so on these sizes it is a legitimate speed trick and not a hack. |
 | 3 | Tolerance accepts dropping small softmax values | **Still your decision** (see the decision log). Nothing changed. |
 | 4 | One shape per task | **Fixed.** Each task has 3 shapes (for example GEMM 128³, 64×192×96, 192×64×32; softmax cols 256/200/1000; attention seq 256/128/48), and every test runs on every shape (24 runs per kernel). A kernel with a hard-coded shape fails. GEMM and attention shapes stay multiples of their tile sizes until the IR gets a masked load. |
 | 5 | Bounds checked only for the tested inputs | **Fixed.** `judge/bounds.py` uses Z3 to prove that every index and slice is in bounds and that source and destination extents match, for **every** shape that satisfies the task's constraints. All baselines are proven. A hard-coded loop count or an off-by-one slice gets a concrete counterexample shape. Indices that depend on data come back "unproven", and the runtime checks cover those. |
@@ -40,7 +40,7 @@ Attacks that failed (the code held): import tricks, `__class__` attribute chains
 
 ## 2b. Round 2 additions
 
-- **Judge mutation score** (`python -m judge.mutate`): each baseline is broken in small ways (delete a statement, bump an index constant, scale a float, swap mufu/reduce/cmp ops, swap `sub` operands, drop `init=`/`transpose_b=`/`keepdims=`), and we count how many mutants the judge catches. **Full judge: 70/70 killed (100%).** The Week 2 judge (D1 only, one shape) misses 4 of them: the missing max-subtraction, max→min swapped (twice), and a 1% scale change in attention. So the score really does tell a strong judge from a weak one.
+- **Judge mutation score** (`python -m judge.mutate`): each baseline is broken in small ways (delete a statement, bump an index constant, scale a float, swap mufu/reduce/cmp ops, swap `sub` operands, drop `init=`/`transpose_b=`/`keepdims=`), and we count how many mutants the judge catches. **Full judge: 70/70 killed (100%)** (71/71 after the Week 3 W3 baseline change). The Week 2 judge (D1 only, one shape) misses 4 of them: the missing max-subtraction, max→min swapped (twice), and a 1% scale change in attention. So the score really does tell a strong judge from a weak one.
 - **One pipeline:** `judge.evaluate(source, task)` runs sandbox build → IR replay → Z3 bounds → 24 hidden tests, and returns a result record with provenance.
 - **Output shape check:** a kernel that declares the wrong output shape used to compare via NumPy broadcasting. Now it fails.
 
@@ -65,3 +65,15 @@ These go beyond fixing holes. Each turns a "we tested it" claim into a stronger 
 - `aliensilicon/interp`: tile and grid caps, work budget, shuffled CTA order, separate random streams for garbage and MUFU, SMEM barrier and async hazard tracking, GMEM ownership tracking.
 - `aliensilicon/tasks`: S1–S4 inputs, with a per-task S3 scale.
 - `tests/test_red_team.py`: a regression test for every attack above.
+
+## 5. Week 3: attacks on timing
+
+Timing makes the judge worth attacking in a new way: a kernel can now win by looking fast instead of being wrong.
+
+| # | Attack | Status |
+|---|---|---|
+| C1 | **Special-case the timing shape.** Cycles are measured at a larger shape than the tests use; a kernel that skips work only there (for example `if_(cmp("ne", num_programs(0), 12))` around the store) passed every test. | **Fixed.** One D1 test runs at the timing shape. `test_special_casing_the_timing_shape_is_caught` |
+| C2 | **Fool the scalar evaluator.** The cost model computes copy sizes from index math. Its first version re-implemented integer semantics and disagreed with the interpreter on i8 wraparound and shifts by a negative amount, so a kernel could move more data than the cost model charged. | **Fixed.** The cost model evaluates scalars with the interpreter's own functions. `test_scalar_semantics_match_the_interpreter` |
+| C3 | **Hide traffic behind data-dependent indices or branches.** | **Closed by design.** Unknown slice bounds and gathers are charged as uncached DRAM traffic, and an `if_` on data is counted as taken. Both can only make a kernel look slower. |
+| C4 | **Faster than physics.** | Cycles below the memory lower bound reject the kernel (stage `physics`). Below the compute bound only flags it for review. `test_below_memory_bound_is_rejected` |
+| C5 | **Exploit what v1 does not model** (bank conflicts, latency, barrier cost). | **Open until cost model v2** (Weeks 4–5). Removing barriers is still caught by the race checks. |

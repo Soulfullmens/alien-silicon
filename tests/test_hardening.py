@@ -168,7 +168,7 @@ def test_disjoint_regions_do_not_conflict():
 def test_evaluate_record():
     r = evaluate(TASKS["w2"].baseline_source(), TASKS["w2"])
     assert r["correct"] and r["stage"] == "done" and r["bounds"]["status"] == "proven"
-    assert len(r["tests"]) == 8 * len(TASKS["w2"].shapes)
+    assert len(r["tests"]) == 8 * len(TASKS["w2"].shapes) + 1  # + one test at the timing shape
     assert r["provenance"]["judge_sha256"] == judge_hash() and len(r["ir_sha256"]) == 64
     bad = evaluate(TASKS["w2"].baseline_source().replace("    x = sub(x, m)\n", ""), TASKS["w2"])
     assert not bad["correct"] and bad["stage"] == "tests"

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aliensilicon/chip/v1",
+  "title": "Alien Silicon chip profile, schema v1 (master plan §10.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "name", "family", "seed", "clock_ghz", "num_sm", "warp_size",
+    "max_threads_per_cta", "max_threads_per_sm", "max_ctas_per_sm", "regs_per_sm", "max_regs_per_thread",
+    "smem_per_sm_bytes", "smem_per_cta_max_bytes", "smem_banks", "smem_bank_width_bytes",
+    "smem_read_bw_bytes_per_clk_per_sm", "smem_write_bw_bytes_per_clk_per_sm",
+    "l2_bytes", "l2_bw_bytes_per_clk", "gmem_bw_bytes_per_clk", "gmem_latency_clk",
+    "tmem_bytes_per_sm", "tmem_bw_bytes_per_clk_per_sm", "async_copy", "max_pipeline_stages",
+    "mma", "fma", "mufu", "int", "reduce", "branch_divergence_penalty", "launch_overhead_clk",
+    "spill_path", "dtypes", "cost_v1", "notes"
+  ],
+  "$defs": {
+    "pos": {"type": "number", "exclusiveMinimum": 0},
+    "posint": {"type": "integer", "minimum": 1},
+    "nonneg": {"type": "number", "minimum": 0},
+    "nonnegint": {"type": "integer", "minimum": 0},
+    "dtype": {"enum": ["f16", "f32", "i32", "i8"]}
+  },
+  "properties": {
+    "schema_version": {"const": 1},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$"},
+    "family": {"enum": ["familiar", "balanced", "alien", "cliff", "truly-alien", "future", "blackbox", "fallback"]},
+    "seed": {"$ref": "#/$defs/nonnegint"},
+    "clock_ghz": {"$ref": "#/$defs/pos"},
+    "num_sm": {"$ref": "#/$defs/posint"},
+    "warp_size": {"$ref": "#/$defs/posint"},
+    "max_threads_per_cta": {"$ref": "#/$defs/posint"},
+    "max_threads_per_sm": {"$ref": "#/$defs/posint"},
+    "max_ctas_per_sm": {"$ref": "#/$defs/posint"},
+    "regs_per_sm": {"$ref": "#/$defs/posint"},
+    "max_regs_per_thread": {"$ref": "#/$defs/posint"},
+    "smem_per_sm_bytes": {"$ref": "#/$defs/nonnegint"},
+    "smem_per_cta_max_bytes": {"$ref": "#/$defs/nonnegint"},
+    "smem_banks": {"$ref": "#/$defs/posint"},
+    "smem_bank_width_bytes": {"$ref": "#/$defs/posint"},
+    "smem_read_bw_bytes_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+    "smem_write_bw_bytes_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+    "l2_bytes": {"$ref": "#/$defs/nonnegint"},
+    "l2_bw_bytes_per_clk": {"$ref": "#/$defs/pos"},
+    "gmem_bw_bytes_per_clk": {"$ref": "#/$defs/pos"},
+    "gmem_latency_clk": {"$ref": "#/$defs/pos"},
+    "tmem_bytes_per_sm": {"$ref": "#/$defs/nonnegint"},
+    "tmem_bw_bytes_per_clk_per_sm": {"$ref": "#/$defs/nonneg"},
+    "async_copy": {"type": "boolean"},
+    "max_pipeline_stages": {"$ref": "#/$defs/posint"},
+    "mma": {
+      "type": "object", "additionalProperties": false,
+      "required": ["shapes", "in_dtypes", "acc_dtypes", "ops_per_clk_per_sm", "latency_clk", "async", "k_chunk"],
+      "properties": {
+        "shapes": {"type": "array", "minItems": 1,
+                   "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/posint"}}},
+        "in_dtypes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/dtype"}},
+        "acc_dtypes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/dtype"}},
+        "ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "latency_clk": {"$ref": "#/$defs/pos"},
+        "async": {"type": "boolean"},
+        "k_chunk": {"$ref": "#/$defs/posint"}
+      }
+    },
+    "fma": {
+      "type": "object", "additionalProperties": false,
+      "required": ["f32_ops_per_clk_per_sm", "f16_ops_per_clk_per_sm", "latency_clk"],
+      "properties": {
+        "f32_ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "f16_ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "latency_clk": {"$ref": "#/$defs/pos"}
+      }
+    },
+    "mufu": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ops", "ops_per_clk_per_sm", "latency_clk", "ulp_error"],
+      "properties": {
+        "ops": {"type": "array", "uniqueItems": true,
+                "items": {"enum": ["exp2", "log2", "rcp", "rsqrt", "sin", "cos"]}},
+        "ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "latency_clk": {"$ref": "#/$defs/pos"},
+        "ulp_error": {"$ref": "#/$defs/nonneg"}
+      }
+    },
+    "int": {
+      "type": "object", "additionalProperties": false,
+      "required": ["ops_per_clk_per_sm", "imul_ops_per_clk_per_sm", "latency_clk"],
+      "properties": {
+        "ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "imul_ops_per_clk_per_sm": {"$ref": "#/$defs/pos"},
+        "latency_clk": {"$ref": "#/$defs/pos"}
+      }
+    },
+    "reduce": {
+      "type": "object", "additionalProperties": false,
+      "required": ["warp_shuffle_clk", "cta_reduce_clk_per_warp"],
+      "properties": {
+        "warp_shuffle_clk": {"$ref": "#/$defs/pos"},
+        "cta_reduce_clk_per_warp": {"$ref": "#/$defs/pos"}
+      }
+    },
+    "branch_divergence_penalty": {"$ref": "#/$defs/nonneg"},
+    "launch_overhead_clk": {"$ref": "#/$defs/nonneg"},
+    "spill_path": {"enum": ["l2", "gmem"]},
+    "dtypes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/dtype"}},
+    "cost_v1": {
+      "type": "object", "additionalProperties": false,
+      "required": ["overlap_base", "overlap_per_occupancy"],
+      "properties": {
+        "overlap_base": {"type": "number", "minimum": 0, "maximum": 1},
+        "overlap_per_occupancy": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "notes": {"type": "string"}
+  }
+}

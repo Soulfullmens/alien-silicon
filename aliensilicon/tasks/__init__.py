@@ -2,7 +2,9 @@
 
 Week 2 covers W1 GEMM, W2 row softmax and W3 attention (non-causal, head dim 64).
 Every task has several shapes (§14.1 S5) and a kernel must pass all of them, so
-hard-coding one shape fails.
+hard-coding one shape fails. Cycles are measured at `timing_shape`, which is larger
+so launch overhead does not swamp the kernel; it gets a correctness test of its own,
+so a kernel cannot special-case it.
 """
 from __future__ import annotations
 
@@ -36,12 +38,17 @@ class Task:
     reference: Callable[..., dict[str, np.ndarray]]  # float64 in, float64 out
     baseline: str
     large: float  # S3 scale: as large as the task stays finite in f16 ("where safe")
+    timing_shape: dict[str, int] | None = None  # where cycles are measured; None = shapes[0]
+
+    @property
+    def timed(self) -> dict[str, int]:
+        return self.timing_shape or self.shapes[0]
 
     def dims(self, shape: dict[str, int] | None = None) -> dict[str, int]:
         return self.grid(shape or self.shapes[0])
 
     def __post_init__(self) -> None:
-        for s in self.shapes:
+        for s in (*self.shapes, self.timed):
             assert all(s[d] > 0 for d in s) and all(self.constraints(s)), f"{self.id}: shape {s} breaks constraints"
 
     def make_inputs(self, dist: str, seed: int, shape: dict[str, int] | None = None) -> dict[str, np.ndarray]:
@@ -96,6 +103,9 @@ def _softmax(x: np.ndarray) -> np.ndarray:
 
 D = 64  # W3 head dim; 32 comes later
 
+# shortcut: timing shapes stay small enough to interpret within the judge's work budget (~0.2 s each).
+# W3 times at seq 256 because the naive baseline keeps all of K (then V) in SMEM, and 256 is the most a
+# T4 fits; bigger W3 timing needs a streaming baseline.
 # shortcut: GEMM and attention shapes stay multiples of the baseline tiles (64 / 32 / 16), because
 # the IR has no masked load yet. Add non-multiple shapes once a masking primitive exists.
 TASKS = {
@@ -107,14 +117,14 @@ TASKS = {
         ({"M": 128, "N": 128, "K": 128}, {"M": 64, "N": 192, "K": 96}, {"M": 192, "N": 64, "K": 32}),
         lambda s: {"m_tiles": div(s["M"], 64), "n_tiles": div(s["N"], 64), "k_tiles": div(s["K"], 32)},
         lambda s: [s["M"] % 64 == 0, s["N"] % 64 == 0, s["K"] % 32 == 0],
-        lambda A, B: {"C": A @ B}, "gemm_naive", large=10.0),
+        lambda A, B: {"C": A @ B}, "gemm_naive", large=10.0, timing_shape={"M": 768, "N": 768, "K": 512}),
     "w2": Task(
         "w2", "Y = softmax(X) over each row. X, Y: (rows, cols) f16, any cols.",
         {"X": ("rows", "cols")}, {"Y": ("rows", "cols")},
         ({"rows": 8, "cols": 256}, {"rows": 3, "cols": 200}, {"rows": 2, "cols": 1000}),
         lambda s: {},
         lambda s: [],
-        lambda X: {"Y": _softmax(X)}, "softmax_naive", large=100.0),
+        lambda X: {"Y": _softmax(X)}, "softmax_naive", large=100.0, timing_shape={"rows": 512, "cols": 2048}),
     "w3": Task(
         "w3", f"O = softmax(Q K^T / sqrt({D})) V, non-causal, one head. Q, K, V, O: (seq, {D}) f16, "
               "seq a multiple of 16. Grid symbol: q_blocks = seq/16.",

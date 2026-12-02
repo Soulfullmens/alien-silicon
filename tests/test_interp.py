@@ -28,9 +28,11 @@ from aliensilicon.ir import (
     mul,
     program,
     program_id,
+    reduce,
     shl,
     shr,
     store,
+    sub,
 )
 from aliensilicon.tasks import DISTRIBUTIONS, TASKS, check
 from judge.static_check import build_submission
@@ -84,6 +86,28 @@ def test_reference_catches_a_wrong_kernel():
 
 
 # ------------------------------------------------------------ §9 unit tests
+
+def test_layernorm_matches_float64():
+    """§9 done-check: layernorm (no affine), one row per CTA, f32 math, vs a float64 reference."""
+    rows, cols, eps = 4, 96, 1e-5
+
+    @kernel(grid=(rows,), threads=32)
+    def layernorm(X: GMEM[f16, (rows, cols)], Y: GMEM[f16, (rows, cols)]):
+        r = program_id(0)
+        x16 = alloc(RMEM, (cols,), f16)
+        load(X[r, :], x16)
+        x = convert(x16, f32)
+        mean = mul(reduce("sum", x, axis=0, scope="warp"), 1.0 / cols)
+        d = sub(x, mean)
+        var = mul(reduce("sum", mul(d, d), axis=0, scope="warp"), 1.0 / cols)
+        store(convert(mul(d, mufu("rsqrt", add(var, eps))), f16), Y[r, :])
+
+    X = (np.random.default_rng(0).standard_normal((rows, cols)) * 3 + 1).astype(np.float16)
+    x = X.astype(np.float64)
+    ref = (x - x.mean(1, keepdims=True)) / np.sqrt(x.var(1, keepdims=True) + eps)
+    out = run_kernel(layernorm.build(), {"X": X}, mufu_ulp_error=2.0)["Y"]
+    assert check(out, ref)
+
 
 def one_op(fn, in_dtype, out_dtype, n=8):
     """Kernel computing Y = fn(X) elementwise on one n-vector."""
