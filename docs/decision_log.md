@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-03 · Strategy after the literature sweep (see `strategy.md`)
+
+1. **Repositioned as "Procgen for kernel agents".** KernelCraft, KernelShift, SOL-ExecBench and a dozen judge-hardening papers already cover "AI on a new chip", physics bounds and robust verification. The verified open gap is training and measuring *adaptation* across procedurally generated hardware, on CPU only.
+2. **The alien generator moved from Phase 2 to now** (`aliensilicon/chips/generate.py`, v1): base profile × log-uniform [1/4, 4] per parameter, 0–2 of 10 odd features, validated, deterministic. Chips carry `generator: {version, base, odd_features}` (new optional schema field).
+3. **Premise test passed (preliminary):** 16 distinct winning GEMM tilings over 100 chips (cost model v1). Kill criteria and the new build order are in `strategy.md` §5. Studio, E7, E9 and the AMD demo are deprioritized.
+
 ## 2026-12-03 · Week 3 decisions (closes 2026-12-02 item 9)
 
 1. **Scores leave out the first launch's fixed cost.** The cost model reports `cycles` (everything, used for calibration against real hardware) and `kernel_cycles` (minus the first launch's overhead and GMEM latency). `frac_lb` and `frac_opt` use `kernel_cycles`, and so does the physics check. Every *extra* launch of a `@program` stays in, so fusing kernels is still rewarded. Rejected: keeping it (every kernel scored alike, e.g. W3 at 0.4% whatever the agent did) and removing every launch (would make 5 launches as cheap as 1, hiding the W4/W6 fusion wins).

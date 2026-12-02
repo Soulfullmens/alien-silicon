@@ -1,7 +1,7 @@
 # analysis
 
-**Track:** Track A · **Starts:** Phase 2 (frozen before main runs)
+**Track:** Track A · Frozen analysis scripts and figures (§25). Main-run scripts are frozen in Week 18.
 
-Frozen analysis scripts and figures (§25).
-
-Placeholder. See `docs/master_plan.md`.
+| Script | What it answers | Result |
+|---|---|---|
+| `diversity.py` | Premise test (§10.3): do different chips need different kernels? Sweeps 27 GEMM tilings over generated alien chips. | `results/diversity_v1.json`: 16 distinct winners on 100 chips; the T4-tuned kernel gets a median 0.70 of the best. See `docs/strategy.md` §3. |

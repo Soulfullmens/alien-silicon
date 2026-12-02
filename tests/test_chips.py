@@ -74,3 +74,46 @@ def test_baselines_pass_with_chip_numerics(chip, tid):
     t = TASKS[tid]
     k = build_submission(t.baseline_source())[t.baseline]
     assert passed(run_tests(t, k, **numerics(load_chip(chip))))
+
+
+# ------------------------------------------------------------ alien generator (§10.3)
+
+from aliensilicon.chips.generate import GENERATOR_VERSION, ODD_FEATURES, generate, generate_many  # noqa: E402
+
+
+def test_generator_is_deterministic_and_valid():
+    chips = generate_many(7, 200)
+    assert all(c["family"] == "alien" and c["generator"]["version"] == GENERATOR_VERSION for c in chips)
+    assert chip_sha256(generate(7, 5)) == chip_sha256(chips[5])
+    assert len({chip_sha256(c) for c in chips}) == 200
+    assert all(c["name"] == f"alien-s7-{i:04d}" for i, c in enumerate(chips))  # no resample fallback was needed
+
+
+def test_generator_covers_every_odd_feature_and_wide_ranges():
+    chips = generate_many(3, 300)
+    seen = {f for c in chips for f in c["generator"]["odd_features"]}
+    assert seen == set(ODD_FEATURES)
+    ratio = [c["mma"]["ops_per_clk_per_sm"] / c["mufu"]["ops_per_clk_per_sm"] for c in chips]
+    assert max(ratio) / min(ratio) > 100  # MMA-vs-exp balance varies by orders of magnitude
+
+
+def test_odd_features_do_what_they_say():
+    for i in range(300):
+        c = generate(11, i)
+        odd = c["generator"]["odd_features"]
+        if "no_async" in odd:
+            assert not c["async_copy"]
+        if "slow_imul" in odd:
+            assert c["int"]["imul_ops_per_clk_per_sm"] * 16 <= c["int"]["ops_per_clk_per_sm"] * 1.0001
+        if "tiny_smem" in odd:
+            assert c["smem_per_sm_bytes"] <= 16384
+
+
+def test_baseline_kernels_run_on_alien_chips():
+    """Every baseline is judged correct with an alien chip's numerics, or rejected only for not fitting."""
+    from judge import evaluate
+
+    for c in generate_many(5, 3):
+        for t in TASKS.values():
+            r = evaluate(t.baseline_source(), t, chip=c)
+            assert r["correct"] or r["stage"] == "resources", (c["name"], t.id, r.get("detail"), r.get("tests"))

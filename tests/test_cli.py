@@ -28,3 +28,10 @@ def test_run_profile_and_chips(capsys):
     assert "balanced-guess" in capsys.readouterr().out
     assert main(["chips", "validate", "t4-guess"]) == 0
     assert main(["chips", "show", "nope"]) == 1
+
+
+def test_chips_generate(tmp_path, capsys):
+    assert main(["chips", "generate", "--n", "3", "--seed", "2", "--out", str(tmp_path)]) == 0
+    files = sorted(tmp_path.glob("*.json"))
+    assert len(files) == 3
+    assert main(["chips", "validate", str(files[0])]) == 0

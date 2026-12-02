@@ -34,6 +34,10 @@ def main(argv: list[str] | None = None) -> int:
     ch = sub.add_parser("chips", help="chip profiles")
     ch_sub = ch.add_subparsers(dest="chips_cmd", required=True)
     ch_sub.add_parser("list", help="list built-in profiles")
+    g = ch_sub.add_parser("generate", help="generate alien chips (§10.3) as JSON files")
+    g.add_argument("--n", type=int, default=10)
+    g.add_argument("--seed", type=int, default=1)
+    g.add_argument("--out", type=Path, default=Path("chips"))
     for name in ("show", "validate"):
         c = ch_sub.add_parser(name)
         c.add_argument("chip", help="built-in name or path to a chip JSON")
@@ -54,6 +58,15 @@ def main(argv: list[str] | None = None) -> int:
             for name in list_profiles():
                 c = load_chip(name)
                 print(f"{name:24} {c['family']:9} {c['notes'][:70]}")
+            return 0
+        if a.chips_cmd == "generate":
+            from aliensilicon.chips.generate import generate_many
+
+            a.out.mkdir(parents=True, exist_ok=True)
+            for c in generate_many(a.seed, a.n):
+                (a.out / f"{c['name']}.json").write_text(json.dumps(c, indent=2) + "\n")
+                odd = ", ".join(c["generator"]["odd_features"]) or "-"
+                print(f"{c['name']}  base {c['generator']['base']:21} odd: {odd}")
             return 0
         try:
             c = load_chip(a.chip)

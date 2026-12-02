@@ -39,4 +39,5 @@ ignore = ["E701"]
 "**/__init__.py" = ["F401"]  # re-exports; __all__ is built from DSL_NAMES
 # Symbolic dims like ("rows", "cols") inside GMEM[...] annotations look like forward refs to ruff.
 "tests/**" = ["F821", "F841", "B018", "E741"]
-"aliensilicon/tasks/baselines/**" = ["F821", "E741"]  # Q, K, V, O, l as in the math
+"aliensilicon/tasks/baselines/**" = ["F821", "E741"]
+"analysis/**" = ["F821"]  # symbolic dims in GMEM[...] annotations  # Q, K, V, O, l as in the math
