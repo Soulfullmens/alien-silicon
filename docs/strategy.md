@@ -28,18 +28,18 @@ Every one of those benchmarks is tied to **a few fixed, real chips**. That has t
 
 Supporting evidence that our design level is right: **Contour** (2026) finds agents writing native kernels for emerging accelerators get only 17 of 38 correct and spend most of their budget re-deriving machine semantics. A portable tile IR that lowers to TileLang (ours) is the fix they propose.
 
-## 3. The premise test (done, 2026-12-03)
+## 3. The premise test (2026-12-03)
 
-The whole idea fails if one kernel is best on every chip. `analysis/diversity.py` sweeps 27 GEMM tilings over 100 generated chips with cost model v1:
+The whole idea fails if one kernel is best on every chip. `analysis/diversity.py` sweeps 27 GEMM tilings over 100 generated chips per family with cost model v1 (SMEM model checked against the Triton compiler):
 
-| Result | Value |
-|---|---|
-| Distinct winning tilings | **13** of 27 (16 before the SMEM model was corrected against Triton) |
-| Share of chips won by the most common tiling | 26% |
-| T4-tuned kernel on alien chips, median fraction of the best | **0.70** |
-| Chips where the T4-tuned kernel is below 0.8 of the best | 69% |
+| Family (generator v2) | Distinct winners of 27 | Top winner's share | T4-tuned kernel, median fraction of best | Chips where it is below 0.8 |
+|---|---|---|---|---|
+| **alien**: inside real-silicon bounds | **9** | 23% | **0.76** | 58% |
+| truly-alien: unbounded | 12 | 24% | 0.72 | 65% |
 
-Winners follow the hardware in the expected direction (tiny register files → 32×32 tiles; 4× tensor core → large tiles; tiny SMEM → large output tile with a short K step). Caveat: cost model v1 (no bank conflicts, no latency), one task, one tiling family. Repeat with v2 and the agent's own kernels before claiming it in a paper.
+History, kept so the numbers stay honest: generator v1 (no realism bounds) first gave 16 winners, then 13 after the SMEM fix. About a third of that diversity came from chips no one could build.
+
+Winners follow the hardware in the expected direction (tiny register files → small tiles; a 4× tensor core → large tiles). Caveats: cost model v1 (no bank conflicts, no latency), one task, one tiling family, no real-GPU check yet. Repeat with the calibrated profiles and cost model v2 before claiming it in a paper.
 
 ## 4. Who uses it, and for what
 
@@ -71,8 +71,9 @@ Winners follow the hardware in the expected direction (tiny register files → 3
 Three things no paper above has together. Each is built and tested (`tests/test_bench.py`).
 
 **(a) No fixed benchmark at all.** Fixed sets get fingerprinted. We replace "the test set" with a process:
-- *Sealed seasons:* public chips come from a secret per-season seed, committed by hash before the season and revealed after (`bench.season_seed`, `bench.commitment`). The generator is public; the chips are not knowable in advance; anyone can audit afterwards.
-- *Adaptive curriculum:* prioritized level replay (Jiang et al. 2021) plus ACCEL-style mutation (Parker-Holder et al. 2022) over generated chips (`bench.Curriculum`). Those methods must *estimate* regret; we compute it exactly, because we know each chip's best known kernel. Chips an agent is worst at are replayed and mutated into neighbours, and fresh chips keep arriving.
+- *Fresh chips per submission, not sealed seasons* (revised the same day). Sealed seasons hide the test set but still reuse it for a whole season, and reuse is the actual leak: after k adaptive submissions on n items, overfitting can reach about √k/n (Dwork et al. 2015, reusable holdout; Blum & Hardt 2015, the Ladder; the 2026 RSI paper *Which Self-Improvements Should We Trust?* shows the same for self-improving agents). Our generator is unlimited, so we never reuse: `bench.evaluation_chips(secret, submission_id, n)` draws chips for one submission only. Scores estimate the expectation over the chip distribution with a confidence interval. The season secret is committed by hash before and revealed after (`bench.commit`), so every chip ever used can be recomputed and audited.
+- *Distribution shift kept separate:* the public generator could itself be overfit. Two families answer that: `alien` (inside the range of real accelerators, `chips/realism.json`) and `truly-alien` (deliberately outside). Results are always reported per family; a season can also add sealed odd features whose code is committed by hash and published afterwards.
+- *Adaptive curriculum:* prioritized level replay (Jiang et al. 2021) plus ACCEL-style mutation (Parker-Holder et al. 2022) over generated chips (`bench.Curriculum`), scored from exact captured headroom. Revised to rank by **learnability** m(1−m) instead of regret: "No Regrets" (Rutherford et al. 2024) and "Refining Minimax Regret" (Beukman et al. 2024) show regret-driven curricula stall on levels the agent cannot improve at all, which pure exact regret would replay forever. Mutated chips must stay valid and realistic, and a failed mutation raises instead of silently replaying the parent (the bug found earlier).
 
 **(b) An exact progress reward instead of an estimated one.** Your reference, *Progress Advantage*, recovers A* = Q* − V* = β·log(π_RL/π_ref) from an RL-trained policy. *Rewarding Progress* (Setlur et al.), iStar, SPA-RL and DM-PRM all estimate step-level progress for the same reason: the optimum is unknown. Here it is measured:
 
@@ -96,7 +97,10 @@ Note on the formula: taken literally, A* = Q* − V* is 0 for every action in ou
 |---|---|---|
 | Cost model and profiles are not yet checked against a real GPU timing | **Open, needs a GPU** | `sim2real.py` on an sm_80+ GPU; fit the overlap and launch parameters; publish ρ. If ρ < 0.6, cost model v2 before any claim. |
 | Diversity could be an artifact of the model | Open | Re-run the premise test with the calibrated profile and cost model v2; kill criterion in §5 |
-| Generated chips may be physically implausible (every parameter ×¼–×4 independently, so compute-to-bandwidth ratios far outside any real chip) | Open | Constrain the generator with ratios measured from public spec sheets of real accelerators (roofline ridge point, SMEM per flop, …), with each source cited; reject chips outside the real range ×2 |
+| Generated chips were physically implausible: v1 ridge points ran from 7 to 24,609 FLOP/byte; real accelerators sit at 153–419 | **Fixed (generator v2)** | `alien` chips are re-drawn until ridge ∈ [140, 450] FLOP/byte and SMEM/SM ∈ [64, 228] KB, bounds taken from six cited accelerators (`chips/realism.json`); about 1 draw in 7 passes. The old behavior is the labelled `truly-alien` family. L2 is not bounded in absolute terms because our tasks are scaled down; bound it relative to the task footprint later |
+| Tile size still limited to divisors of the smallest valid shape | Open (next IR change) | A clipped load/store (out-of-range elements filled on load, dropped on store), as TileLang's `T.copy` and Triton's masks do. Lets agents use any tile on any shape, and needs matching changes in the Z3 proof, race checks and cost model |
+| Interpreter budget is a constant | Open | Make it relative: a correct kernel may use up to N× the naive baseline's interpretation work at that shape, so the limit grows with the timing shape instead of being re-tuned by hand |
+| SMEM model was checked only on one kernel family | Open | Once a general IR → Triton lowering exists, compile every submitted kernel and compare SMEM and register use with the compiler's report ("compiler in the loop") |
 | Optimum is only the best of one family (27 GEMM tilings) | Partly fixed | `search.family_optimum` exists; add pipelined, split-K and swizzled families; report "beats family" as a candidate discovery, never as optimal |
 | Tile sizes were locked by the task's grid symbols; legal fast kernels could not be expressed | **Fixed** | W1 exposes every tile size that divides all valid shapes (8 tilings, all judged correct). 128-wide tiles need a masked load: next IR addition |
 | Judge rejected a correct 32×32×16 GEMM as "too slow to interpret" | **Fixed** | Budget recalibrated: 2e9 → 8e9 units (still deterministic; ≈5 s worst case) |
@@ -120,6 +124,5 @@ Weight training (steps 2–4 at scale) needs GPUs we do not have here; everythin
 | Need | Why | Cost |
 |---|---|---|
 | An LLM API key and a spending cap | First leaderboard; first agent trajectories | ~$20–50 for 3 tasks × 24 chips × 8 steps |
-| One sm_80+ GPU for ~30 minutes (Colab L4/A100, Lambda, RunPod, or yours) | `sim2real.py measure`: the first real anchor | a few dollars; a free T4 only checks the FMA path |
-| A decision on generator realism data | Which real accelerators to anchor the ratios on | none |
+| sm_80+ GPUs for ~30 minutes: A100, L4 and H100 | `modal run analysis/modal_sim2real.py`, then `sim2real.py compare` against `a100-guess`, `l4-guess`, `h100-guess`: three architectures, not one | about $1–3 of Modal's free monthly credit; a free T4 only checks the FMA path |
 | GPU time for weight training (later) | RL on a small open model | not needed until the leaderboard shows a gap |

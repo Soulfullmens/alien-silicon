@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "name": "h100-guess",
+  "family": "familiar",
+  "seed": 0,
+  "clock_ghz": 1.83,
+  "num_sm": 132,
+  "warp_size": 32,
+  "max_threads_per_cta": 1024,
+  "max_threads_per_sm": 2048,
+  "max_ctas_per_sm": 32,
+  "regs_per_sm": 65536,
+  "max_regs_per_thread": 255,
+  "smem_per_sm_bytes": 233472,
+  "smem_per_cta_max_bytes": 232448,
+  "smem_banks": 32,
+  "smem_bank_width_bytes": 4,
+  "smem_read_bw_bytes_per_clk_per_sm": 128,
+  "smem_write_bw_bytes_per_clk_per_sm": 128,
+  "l2_bytes": 52428800,
+  "l2_bw_bytes_per_clk": 5500,
+  "gmem_bw_bytes_per_clk": 1831,
+  "gmem_latency_clk": 600,
+  "tmem_bytes_per_sm": 0,
+  "tmem_bw_bytes_per_clk_per_sm": 0,
+  "async_copy": true,
+  "max_pipeline_stages": 4,
+  "mma": {
+    "shapes": [
+      [
+        64,
+        8,
+        16
+      ],
+      [
+        16,
+        8,
+        16
+      ]
+    ],
+    "in_dtypes": [
+      "f16"
+    ],
+    "acc_dtypes": [
+      "f32",
+      "f16"
+    ],
+    "ops_per_clk_per_sm": 4096,
+    "latency_clk": 32,
+    "async": true,
+    "k_chunk": 16
+  },
+  "fma": {
+    "f32_ops_per_clk_per_sm": 128,
+    "f16_ops_per_clk_per_sm": 256,
+    "latency_clk": 4
+  },
+  "mufu": {
+    "ops": [
+      "exp2",
+      "log2",
+      "rcp",
+      "rsqrt",
+      "sin",
+      "cos"
+    ],
+    "ops_per_clk_per_sm": 16,
+    "latency_clk": 20,
+    "ulp_error": 2
+  },
+  "int": {
+    "ops_per_clk_per_sm": 64,
+    "imul_ops_per_clk_per_sm": 16,
+    "latency_clk": 4
+  },
+  "reduce": {
+    "warp_shuffle_clk": 8,
+    "cta_reduce_clk_per_warp": 24
+  },
+  "branch_divergence_penalty": 1.0,
+  "launch_overhead_clk": 4500,
+  "spill_path": "l2",
+  "dtypes": [
+    "f16",
+    "f32",
+    "i32",
+    "i8"
+  ],
+  "cost_v1": {
+    "overlap_base": 0.25,
+    "overlap_per_occupancy": 0.75
+  },
+  "notes": "H100 SXM5 (sm_90): 132 SMs at 1.83 GHz; 989 TFLOPS dense FP16 = 4096 flop/clk/SM; 3.35 TB/s = 1831 B/clk; ridge 295. Public-spec guess: SM count, boost clock, tensor/FP32 rates, DRAM bandwidth, SMEM and L2 sizes from the vendor whitepaper/datasheet (realism.json). L2 bandwidth, latencies and launch overhead are guesses until analysis/sim2real.py calibrates them."
+}

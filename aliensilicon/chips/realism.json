@@ -1,0 +1,16 @@
+{
+  "about": "Real accelerators that bound the 'alien' chip family (generator v2). Peak dense FP16/BF16 tensor throughput and DRAM bandwidth from vendor whitepapers/datasheets; ridge = TFLOPS*1e12 / (TB/s*1e12). Supplied 2026-12-03, cross-checked against vendor figures. Correction: MI300X's 256 MB is Infinity Cache (memory-side, after L2); its L2 is 4 MB per XCD, 32 MB total.",
+  "accelerators": [
+    {"name": "NVIDIA A100 80GB SXM", "arch": "sm_80", "tflops_fp16_dense": 312, "dram_tb_s": 2.039, "smem_per_sm_kb": 164, "l2_mb": 40, "source": "NVIDIA A100 Tensor Core GPU Architecture whitepaper"},
+    {"name": "NVIDIA H100 SXM5", "arch": "sm_90", "tflops_fp16_dense": 989, "dram_tb_s": 3.35, "smem_per_sm_kb": 228, "l2_mb": 50, "source": "NVIDIA H100 Tensor Core GPU Architecture whitepaper"},
+    {"name": "NVIDIA H200 SXM", "arch": "sm_90", "tflops_fp16_dense": 989, "dram_tb_s": 4.8, "smem_per_sm_kb": 228, "l2_mb": 50, "source": "NVIDIA H200 datasheet"},
+    {"name": "NVIDIA L4", "arch": "sm_89", "tflops_fp16_dense": 121, "dram_tb_s": 0.3, "smem_per_sm_kb": 100, "l2_mb": 48, "source": "NVIDIA Ada Lovelace GPU Architecture whitepaper; L4 datasheet"},
+    {"name": "NVIDIA L40S", "arch": "sm_89", "tflops_fp16_dense": 362, "dram_tb_s": 0.864, "smem_per_sm_kb": 100, "l2_mb": 96, "source": "NVIDIA L40S datasheet"},
+    {"name": "AMD Instinct MI300X", "arch": "CDNA3", "tflops_fp16_dense": 1307, "dram_tb_s": 5.3, "smem_per_sm_kb": 64, "l2_mb": 32, "source": "AMD CDNA 3 Architecture whitepaper (64 KB LDS per CU; 4 MB L2 per XCD x 8; 256 MB Infinity Cache is not L2)"}
+  ],
+  "bounds": {
+    "ridge_flops_per_byte": [140, 450],
+    "smem_per_sm_bytes": [65536, 233472]
+  },
+  "not_bounded": "L2 capacity: our tasks are scaled down to megabytes so the interpreter can check them; an absolute 32 MB L2 floor would put every task in cache. Bound it relative to the task footprint once tasks grow."
+}

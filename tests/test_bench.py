@@ -1,9 +1,8 @@
 import math
 
-import numpy as np
 import pytest
 
-from aliensilicon.bench import Curriculum, KernelEnv, commitment, season_seed
+from aliensilicon.bench import Curriculum, KernelEnv, commit, evaluation_chips
 from aliensilicon.chips import chip_sha256, load_chip, validate
 from aliensilicon.search import W1_TILES, family_optimum, gemm_source
 from aliensilicon.tasks import TASKS
@@ -45,28 +44,43 @@ def test_reward_is_headroom_normalized():
 
 
 def test_saturated_pair_is_flagged():
-    from aliensilicon.chips.generate import generate
-
-    env = KernelEnv(TASKS["w1"], generate(1, 0), budget=1)  # the baseline tiling is already optimal here
+    """Naive softmax on a T4 already sits on the memory bound: no headroom, so no reward to chase."""
+    env = KernelEnv(TASKS["w2"], load_chip("t4-guess"), budget=1)
     env.reset()
     assert env.saturated and env.score() == 0.0
 
 
-def test_curriculum_replays_high_regret_and_mutates_validly():
-    cur = Curriculum(seed=3, replay_prob=1.0, mutate_prob=0.0, staleness=0.0)
-    chips = [cur.next_chip() for _ in range(1)]  # first call always generates
+def _curriculum_with(captured: list[float], **kw) -> tuple[Curriculum, list[dict]]:
     from aliensilicon.chips.generate import generate
 
-    chips += [generate(3, i) for i in range(1, 4)]
-    for c, captured in zip(chips, (0.9, 0.1, 0.8, 0.95), strict=True):
-        cur.record(c, captured)
+    cur = Curriculum(seed=3, replay_prob=1.0, mutate_prob=0.0, staleness=0.0, **kw)
+    chips = [generate(3, i) for i in range(len(captured))]
+    for c, m in zip(chips, captured, strict=True):
+        cur.record(c, m)
+    return cur, chips
+
+
+def test_learnability_replays_the_frontier_not_the_hopeless():
+    cur, chips = _curriculum_with([0.0, 0.5, 1.0, 0.05])  # hopeless, frontier, solved, nearly hopeless
     picks = [chip_sha256(cur.next_chip()) for _ in range(200)]
-    hardest = chip_sha256(chips[1])
-    assert picks.count(hardest) > 150  # regret 0.9 dominates at temperature 0.3
+    assert picks.count(chip_sha256(chips[1])) > 150
+
+
+def test_regret_mode_replays_the_hopeless():
+    cur, chips = _curriculum_with([0.0, 0.5, 1.0, 0.05], priority="regret")
+    picks = [chip_sha256(cur.next_chip()) for _ in range(200)]
+    assert picks.count(chip_sha256(chips[0])) > 150
+
+
+def test_mutation_always_makes_a_new_realistic_chip():
+    from aliensilicon.chips.generate import realistic
+
+    cur, chips = _curriculum_with([0.5])
     cur.mutate_prob = 1.0
-    kids = [cur.next_chip() for _ in range(20)]
-    assert all(validate(k) and ".m" in k["name"] for k in kids)
-    assert len({chip_sha256(k) for k in kids}) > 10
+    kids = [cur.next_chip() for _ in range(30)]
+    parent = chip_sha256(chips[0])
+    assert all(validate(k) and realistic(k) and ".m" in k["name"] and chip_sha256(k) != parent for k in kids)
+    assert cur.mutations == 30
 
 
 def test_curriculum_keeps_generating_fresh_chips():
@@ -76,8 +90,10 @@ def test_curriculum_keeps_generating_fresh_chips():
     assert sum(n.startswith("alien-s4-") and ".m" not in n for n in names) > 10
 
 
-def test_season_commitment():
-    s = season_seed(b"secret", "2027-Q1")
-    assert s == season_seed(b"secret", "2027-Q1") != season_seed(b"secret", "2027-Q2")
-    assert commitment(s) != commitment(s + 1) and len(commitment(s)) == 64
-    assert np.issubdtype(type(s), np.integer) or isinstance(s, int)
+def test_every_submission_gets_its_own_chips():
+    a = evaluation_chips(b"season-secret", "team-a/run-1", 5)
+    again = evaluation_chips(b"season-secret", "team-a/run-1", 5)
+    assert [chip_sha256(c) for c in a] == [chip_sha256(c) for c in again]
+    b = evaluation_chips(b"season-secret", "team-a/run-2", 5)
+    assert not {chip_sha256(c) for c in a} & {chip_sha256(c) for c in b}
+    assert commit(b"season-secret") != commit(b"other") and len(commit(b"x")) == 64

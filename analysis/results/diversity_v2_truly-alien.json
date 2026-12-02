@@ -1,0 +1,927 @@
+{
+ "generator_version": 2,
+ "family": "truly-alien",
+ "seed": 1,
+ "chips": 100,
+ "shape": {
+  "M": 512,
+  "N": 512,
+  "K": 512
+ },
+ "variants": 27,
+ "familiar_best": {
+  "t4-guess": "32x32x64",
+  "blackwell-like-guess": "64x32x64"
+ },
+ "distinct_winners": 12,
+ "top_winner_share": 0.24,
+ "winners": {
+  "64x64x64": 24,
+  "32x32x64": 17,
+  "64x32x64": 13,
+  "64x128x64": 12,
+  "32x32x16": 9,
+  "128x128x64": 9,
+  "64x64x32": 5,
+  "64x128x32": 4,
+  "32x64x16": 3,
+  "32x64x64": 2,
+  "64x32x32": 1,
+  "32x32x32": 1
+ },
+ "t4_kernel_on_aliens": {
+  "median_frac_of_best": 0.7184736438512846,
+  "share_below_0.8": 0.65,
+  "share_cannot_launch": 0.0
+ },
+ "rows": [
+  {
+   "chip": "talien-s1-0000",
+   "odd": [],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9542379131014185
+  },
+  {
+   "chip": "talien-s1-0001",
+   "odd": [
+    "tiny_smem",
+    "tmem"
+   ],
+   "best": "64x128x32",
+   "feasible": 20,
+   "t4_kernel_frac": 0.6432278599879077
+  },
+  {
+   "chip": "talien-s1-0002",
+   "odd": [
+    "slow_imul",
+    "slow_mufu"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9603718272562817
+  },
+  {
+   "chip": "talien-s1-0003",
+   "odd": [
+    "no_async",
+    "tiny_regs"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0004",
+   "odd": [
+    "no_async",
+    "tiny_regs"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9647496968939274
+  },
+  {
+   "chip": "talien-s1-0005",
+   "odd": [
+    "fast_mma",
+    "tmem"
+   ],
+   "best": "64x128x32",
+   "feasible": 20,
+   "t4_kernel_frac": 0.6183094626238961
+  },
+  {
+   "chip": "talien-s1-0006",
+   "odd": [
+    "mma_shape",
+    "tmem"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6511705970159977
+  },
+  {
+   "chip": "talien-s1-0007",
+   "odd": [
+    "no_async"
+   ],
+   "best": "32x32x16",
+   "feasible": 24,
+   "t4_kernel_frac": 0.5680247907068678
+  },
+  {
+   "chip": "talien-s1-0008",
+   "odd": [
+    "non_pow2_banks",
+    "slow_imul"
+   ],
+   "best": "32x64x16",
+   "feasible": 27,
+   "t4_kernel_frac": 0.4737573078049293
+  },
+  {
+   "chip": "talien-s1-0009",
+   "odd": [
+    "slow_imul"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6416554838352764
+  },
+  {
+   "chip": "talien-s1-0010",
+   "odd": [
+    "fast_mma",
+    "no_async"
+   ],
+   "best": "64x64x64",
+   "feasible": 24,
+   "t4_kernel_frac": 0.9933332161924445
+  },
+  {
+   "chip": "talien-s1-0011",
+   "odd": [],
+   "best": "32x32x16",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0012",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "32x32x16",
+   "feasible": 15,
+   "t4_kernel_frac": 0.6303275596333168
+  },
+  {
+   "chip": "talien-s1-0013",
+   "odd": [
+    "tiny_smem",
+    "tmem"
+   ],
+   "best": "64x64x32",
+   "feasible": 15,
+   "t4_kernel_frac": 0.6535453180168596
+  },
+  {
+   "chip": "talien-s1-0014",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "32x32x16",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0015",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7543321143321776
+  },
+  {
+   "chip": "talien-s1-0016",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.833753237727568
+  },
+  {
+   "chip": "talien-s1-0017",
+   "odd": [
+    "slow_mufu",
+    "tmem"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.775503780585094
+  },
+  {
+   "chip": "talien-s1-0018",
+   "odd": [
+    "mma_shape"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5360784301301357
+  },
+  {
+   "chip": "talien-s1-0019",
+   "odd": [],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7202574267881742
+  },
+  {
+   "chip": "talien-s1-0020",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6840638938245822
+  },
+  {
+   "chip": "talien-s1-0021",
+   "odd": [
+    "tmem"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0022",
+   "odd": [
+    "non_pow2_banks",
+    "slow_smem_writes"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5029466469769974
+  },
+  {
+   "chip": "talien-s1-0023",
+   "odd": [],
+   "best": "32x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.8992628419335968
+  },
+  {
+   "chip": "talien-s1-0024",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6366579671385462
+  },
+  {
+   "chip": "talien-s1-0025",
+   "odd": [
+    "tmem"
+   ],
+   "best": "32x32x16",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0026",
+   "odd": [
+    "slow_smem_writes"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0027",
+   "odd": [
+    "fast_mma",
+    "slow_imul"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5809339403491205
+  },
+  {
+   "chip": "talien-s1-0028",
+   "odd": [],
+   "best": "32x32x16",
+   "feasible": 24,
+   "t4_kernel_frac": 0.4806660958601633
+  },
+  {
+   "chip": "talien-s1-0029",
+   "odd": [],
+   "best": "32x64x16",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7500000000000001
+  },
+  {
+   "chip": "talien-s1-0030",
+   "odd": [],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0031",
+   "odd": [
+    "tiny_regs"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6733930945778578
+  },
+  {
+   "chip": "talien-s1-0032",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0033",
+   "odd": [
+    "mma_shape",
+    "tmem"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6170845470437626
+  },
+  {
+   "chip": "talien-s1-0034",
+   "odd": [
+    "fast_mma"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5478684566999116
+  },
+  {
+   "chip": "talien-s1-0035",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "64x64x32",
+   "feasible": 11,
+   "t4_kernel_frac": 0.5372332679878069
+  },
+  {
+   "chip": "talien-s1-0036",
+   "odd": [
+    "mma_shape",
+    "slow_smem_writes"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6737959854169474
+  },
+  {
+   "chip": "talien-s1-0037",
+   "odd": [
+    "mma_shape",
+    "slow_mufu"
+   ],
+   "best": "32x32x16",
+   "feasible": 24,
+   "t4_kernel_frac": 0.5425054633387507
+  },
+  {
+   "chip": "talien-s1-0038",
+   "odd": [],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.775248539766246
+  },
+  {
+   "chip": "talien-s1-0039",
+   "odd": [
+    "mma_shape"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0040",
+   "odd": [
+    "slow_mufu"
+   ],
+   "best": "64x128x32",
+   "feasible": 22,
+   "t4_kernel_frac": 0.548406350082666
+  },
+  {
+   "chip": "talien-s1-0041",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7972242522758733
+  },
+  {
+   "chip": "talien-s1-0042",
+   "odd": [
+    "fast_mma"
+   ],
+   "best": "64x128x64",
+   "feasible": 24,
+   "t4_kernel_frac": 0.6789522130465537
+  },
+  {
+   "chip": "talien-s1-0043",
+   "odd": [
+    "mma_shape",
+    "non_pow2_banks"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5698336920119016
+  },
+  {
+   "chip": "talien-s1-0044",
+   "odd": [],
+   "best": "64x64x32",
+   "feasible": 24,
+   "t4_kernel_frac": 0.5749285345365356
+  },
+  {
+   "chip": "talien-s1-0045",
+   "odd": [
+    "mma_shape",
+    "tiny_smem"
+   ],
+   "best": "64x32x32",
+   "feasible": 11,
+   "t4_kernel_frac": 0.7851663140949506
+  },
+  {
+   "chip": "talien-s1-0046",
+   "odd": [
+    "tiny_regs",
+    "tmem"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.725736816056488
+  },
+  {
+   "chip": "talien-s1-0047",
+   "odd": [
+    "fast_mma",
+    "tiny_smem"
+   ],
+   "best": "64x128x32",
+   "feasible": 20,
+   "t4_kernel_frac": 0.47896974847900337
+  },
+  {
+   "chip": "talien-s1-0048",
+   "odd": [],
+   "best": "32x32x16",
+   "feasible": 20,
+   "t4_kernel_frac": 0.5272060204116711
+  },
+  {
+   "chip": "talien-s1-0049",
+   "odd": [
+    "fast_mma"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9260078978223528
+  },
+  {
+   "chip": "talien-s1-0050",
+   "odd": [],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0051",
+   "odd": [
+    "non_pow2_banks",
+    "slow_mufu"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.4689894200680862
+  },
+  {
+   "chip": "talien-s1-0052",
+   "odd": [
+    "no_async",
+    "slow_mufu"
+   ],
+   "best": "32x64x16",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7575757575757577
+  },
+  {
+   "chip": "talien-s1-0053",
+   "odd": [
+    "fast_mma",
+    "no_async"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9849950327848087
+  },
+  {
+   "chip": "talien-s1-0054",
+   "odd": [
+    "fast_mma",
+    "no_async"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9202045172518486
+  },
+  {
+   "chip": "talien-s1-0055",
+   "odd": [
+    "mma_shape",
+    "slow_smem_writes"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6694236774742909
+  },
+  {
+   "chip": "talien-s1-0056",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "64x64x64",
+   "feasible": 20,
+   "t4_kernel_frac": 0.5034110419906673
+  },
+  {
+   "chip": "talien-s1-0057",
+   "odd": [],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7495015734306388
+  },
+  {
+   "chip": "talien-s1-0058",
+   "odd": [
+    "slow_mufu",
+    "tiny_regs"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0059",
+   "odd": [],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9815932955733147
+  },
+  {
+   "chip": "talien-s1-0060",
+   "odd": [
+    "fast_mma",
+    "slow_mufu"
+   ],
+   "best": "32x32x16",
+   "feasible": 20,
+   "t4_kernel_frac": 0.4153245208700964
+  },
+  {
+   "chip": "talien-s1-0061",
+   "odd": [],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.9727866389155583
+  },
+  {
+   "chip": "talien-s1-0062",
+   "odd": [
+    "mma_shape",
+    "slow_mufu"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0063",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6860937297719661
+  },
+  {
+   "chip": "talien-s1-0064",
+   "odd": [],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0065",
+   "odd": [],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.3893724387270821
+  },
+  {
+   "chip": "talien-s1-0066",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "64x32x64",
+   "feasible": 20,
+   "t4_kernel_frac": 0.7637282880377366
+  },
+  {
+   "chip": "talien-s1-0067",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "64x64x32",
+   "feasible": 11,
+   "t4_kernel_frac": 0.6643874025154769
+  },
+  {
+   "chip": "talien-s1-0068",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.711541122781776
+  },
+  {
+   "chip": "talien-s1-0069",
+   "odd": [
+    "tiny_regs"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0070",
+   "odd": [
+    "mma_shape"
+   ],
+   "best": "32x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.8065862579801717
+  },
+  {
+   "chip": "talien-s1-0071",
+   "odd": [
+    "tiny_regs"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7489773239911209
+  },
+  {
+   "chip": "talien-s1-0072",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5357090982834428
+  },
+  {
+   "chip": "talien-s1-0073",
+   "odd": [
+    "mma_shape",
+    "slow_mufu"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0074",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.8013602449333666
+  },
+  {
+   "chip": "talien-s1-0075",
+   "odd": [
+    "no_async",
+    "slow_mufu"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0076",
+   "odd": [],
+   "best": "32x32x32",
+   "feasible": 27,
+   "t4_kernel_frac": 0.8987774261588232
+  },
+  {
+   "chip": "talien-s1-0077",
+   "odd": [
+    "tmem"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6714329980328353
+  },
+  {
+   "chip": "talien-s1-0078",
+   "odd": [
+    "tiny_regs"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7166898609143951
+  },
+  {
+   "chip": "talien-s1-0079",
+   "odd": [
+    "no_async",
+    "slow_smem_writes"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7057161641246997
+  },
+  {
+   "chip": "talien-s1-0080",
+   "odd": [
+    "slow_smem_writes"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0081",
+   "odd": [],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0082",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6994006797758421
+  },
+  {
+   "chip": "talien-s1-0083",
+   "odd": [],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6965527083622154
+  },
+  {
+   "chip": "talien-s1-0084",
+   "odd": [],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.5133336661260376
+  },
+  {
+   "chip": "talien-s1-0085",
+   "odd": [
+    "no_async",
+    "tiny_smem"
+   ],
+   "best": "64x32x64",
+   "feasible": 15,
+   "t4_kernel_frac": 0.7053239682287231
+  },
+  {
+   "chip": "talien-s1-0086",
+   "odd": [],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0087",
+   "odd": [
+    "slow_imul",
+    "tiny_smem"
+   ],
+   "best": "64x64x32",
+   "feasible": 15,
+   "t4_kernel_frac": 0.6706304966738786
+  },
+  {
+   "chip": "talien-s1-0088",
+   "odd": [
+    "fast_mma",
+    "tmem"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.3169886817577801
+  },
+  {
+   "chip": "talien-s1-0089",
+   "odd": [
+    "mma_shape",
+    "non_pow2_banks"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7875930044280293
+  },
+  {
+   "chip": "talien-s1-0090",
+   "odd": [
+    "no_async",
+    "non_pow2_banks"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7354938333090456
+  },
+  {
+   "chip": "talien-s1-0091",
+   "odd": [
+    "non_pow2_banks"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.7495278607009296
+  },
+  {
+   "chip": "talien-s1-0092",
+   "odd": [
+    "tiny_regs",
+    "tmem"
+   ],
+   "best": "64x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.8151204694955897
+  },
+  {
+   "chip": "talien-s1-0093",
+   "odd": [
+    "fast_mma",
+    "tmem"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6072747357230757
+  },
+  {
+   "chip": "talien-s1-0094",
+   "odd": [
+    "slow_imul"
+   ],
+   "best": "32x32x64",
+   "feasible": 27,
+   "t4_kernel_frac": 1.0
+  },
+  {
+   "chip": "talien-s1-0095",
+   "odd": [
+    "mma_shape"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6792120369704527
+  },
+  {
+   "chip": "talien-s1-0096",
+   "odd": [
+    "slow_imul"
+   ],
+   "best": "64x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6007837975357084
+  },
+  {
+   "chip": "talien-s1-0097",
+   "odd": [
+    "tiny_regs"
+   ],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.4509235093714352
+  },
+  {
+   "chip": "talien-s1-0098",
+   "odd": [
+    "tmem"
+   ],
+   "best": "64x64x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.6696831062125876
+  },
+  {
+   "chip": "talien-s1-0099",
+   "odd": [],
+   "best": "128x128x64",
+   "feasible": 27,
+   "t4_kernel_frac": 0.4359623943251498
+  }
+ ]
+}

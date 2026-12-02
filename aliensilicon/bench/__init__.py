@@ -19,11 +19,12 @@
    The exact signal is also ground truth for testing such estimators (strategy.md §6).
 
 2. `Curriculum`: no fixed chip set. Prioritized level replay (Jiang et al. 2021) with ACCEL-style
-   mutation (Parker-Holder et al. 2022), but scored by *exact* regret = 1 - captured headroom instead of
-   a value-loss proxy. Chips the agent is worst at are replayed and mutated; fresh chips keep coming.
+   mutation (Parker-Holder et al. 2022), scored from *exact* captured headroom instead of a value-loss
+   proxy, by learnability (SFL, Rutherford et al. 2024) rather than raw regret. Fresh chips keep coming.
 
-3. `season_seed` / `commitment`: the public leaderboard is drawn from a secret seed per season, committed
-   by hash in advance and revealed after, so nobody can tune on the test chips and anyone can audit them.
+3. `evaluation_chips` / `commit`: no reusable test set. Every submission is scored on chips drawn for it
+   alone from a secret committed by hash before the season and revealed after, so nothing can be tuned
+   on and everything can be audited.
 """
 import copy
 import hashlib
@@ -34,7 +35,7 @@ from typing import Any
 import numpy as np
 
 from aliensilicon.chips import ChipError, chip_sha256, validate
-from aliensilicon.chips.generate import _SCALED, _get, _repair, generate
+from aliensilicon.chips.generate import _SCALED, _get, _repair, generate, realistic
 from aliensilicon.physics import lower_bound
 from aliensilicon.tasks import Task
 
@@ -104,40 +105,55 @@ class KernelEnv:
 
 @dataclass
 class Curriculum:
-    """Exact-regret prioritized replay over generated chips, with mutation of the hardest ones."""
+    """Prioritized replay over generated chips, with mutation of the chips worth replaying.
+
+    Priority is *learnability* by default: m * (1 - m), where m is the mean headroom fraction the agent
+    captured on that chip. It peaks at the agent's frontier and is 0 both for chips it has solved and for
+    chips it cannot move at all. Pure regret (1 - m) would replay the hopeless chips forever: "No Regrets"
+    (Rutherford et al. 2024) and "Refining Minimax Regret" (Beukman et al. 2024) show regret-driven
+    curricula stall exactly there. `priority="regret"` is kept for worst-case evaluation.
+    """
     seed: int
+    family: str = "alien"
+    priority: str = "learnability"
     replay_prob: float = 0.5
     mutate_prob: float = 0.5  # of replays, how many become a mutated child instead
     temperature: float = 0.3
     staleness: float = 0.3
-    levels: dict[str, dict[str, Any]] = field(default_factory=dict)  # sha -> {"chip", "regret", "seen"}
+    levels: dict[str, dict[str, Any]] = field(default_factory=dict)  # sha -> {"chip", "captured": [...], "seen"}
 
     def __post_init__(self) -> None:
+        if self.priority not in ("learnability", "regret"):
+            raise ValueError("priority must be 'learnability' or 'regret'")
         self.rng = np.random.default_rng([self.seed, 0xC0])
-        self.fresh = 0
-        self.clock = 0
+        self.fresh = self.clock = self.mutations = self.mutation_retries = 0
+
+    def score(self, key: str) -> float:
+        m = float(np.mean(self.levels[key]["captured"]))
+        return m * (1 - m) if self.priority == "learnability" else 1 - m
 
     def next_chip(self) -> dict[str, Any]:
         self.clock += 1
         if not self.levels or self.rng.random() >= self.replay_prob:
             self.fresh += 1
-            return generate(self.seed, self.fresh - 1)
+            return generate(self.seed, self.fresh - 1, self.family)
         chip = self._pick()
         return self._mutate(chip) if self.rng.random() < self.mutate_prob else chip
 
     def _pick(self) -> dict[str, Any]:
         keys = list(self.levels)
-        regret = np.array([self.levels[k]["regret"] for k in keys])
+        score = np.array([self.score(k) for k in keys])
         ranks = np.empty(len(keys))
-        ranks[np.argsort(-regret)] = np.arange(1, len(keys) + 1)
-        score = ranks ** (-1 / self.temperature)
+        ranks[np.argsort(-score, kind="stable")] = np.arange(1, len(keys) + 1)
+        weight = ranks ** (-1 / self.temperature)
         stale = np.array([self.clock - self.levels[k]["seen"] for k in keys], dtype=float)
-        p = (1 - self.staleness) * score / score.sum() + self.staleness * (stale + 1) / (stale + 1).sum()
+        p = (1 - self.staleness) * weight / weight.sum() + self.staleness * (stale + 1) / (stale + 1).sum()
         return self.levels[keys[self.rng.choice(len(keys), p=p)]]["chip"]
 
     def _mutate(self, chip: dict[str, Any]) -> dict[str, Any]:
-        """Rescale one hardware parameter by [1/2, 2]: a nearby chip of similar difficulty (ACCEL)."""
-        for _ in range(10):
+        """Rescale one hardware parameter by [1/2, 2] (ACCEL). The child must stay valid and, for the
+        alien family, realistic; otherwise this raises rather than silently replaying the parent."""
+        for _ in range(100):
             c = copy.deepcopy(chip)
             path, is_int = _SCALED[int(self.rng.integers(len(_SCALED)))]
             obj, key = _get(c, path)
@@ -147,21 +163,38 @@ class Curriculum:
             c["name"] = f"{chip['name'].split('.m')[0]}.m{self.clock}"
             c["notes"] = f"{chip['notes']} Mutated: {path}."
             try:
-                return validate(c)
+                validate(c)
             except ChipError:
+                self.mutation_retries += 1
                 continue
-        return chip
+            if self.family == "alien" and not realistic(c):
+                self.mutation_retries += 1
+                continue
+            self.mutations += 1
+            return c
+        raise RuntimeError(f"no valid mutation of {chip['name']} in 100 tries")
 
     def record(self, chip: dict[str, Any], captured: float) -> None:
-        """Exact regret = 1 - captured headroom fraction (clipped to [0, 1])."""
-        self.levels[chip_sha256(chip)] = {"chip": chip, "regret": float(np.clip(1 - captured, 0, 1)),
-                                          "seen": self.clock}
+        """Add one attempt's captured headroom fraction (clipped to [0, 1]) for this chip."""
+        key = chip_sha256(chip)
+        level = self.levels.setdefault(key, {"chip": chip, "captured": []})
+        level["captured"].append(float(np.clip(captured, 0, 1)))
+        level["seen"] = self.clock
 
 
-def season_seed(secret: bytes, season: str) -> int:
-    return int.from_bytes(hashlib.sha256(secret + b"|" + season.encode()).digest()[:8], "big")
+def commit(secret: bytes) -> str:
+    """Publish before a season; reveal `secret` after, and anyone can recompute every chip used."""
+    return hashlib.sha256(b"alien-silicon-season|" + secret).hexdigest()
 
 
-def commitment(seed: int) -> str:
-    """Publish this before the season; reveal `seed` after. `commitment(seed)` lets anyone check it."""
-    return hashlib.sha256(f"alien-silicon-season:{seed}".encode()).hexdigest()
+def evaluation_chips(secret: bytes, submission: str, n: int, family: str = "alien") -> list[dict[str, Any]]:
+    """n chips drawn for one submission only, never reused for any other.
+
+    A fixed test set leaks through repeated feedback: k adaptive submissions on n items can overfit by
+    about sqrt(k)/n (Dwork et al. 2015; Blum & Hardt's Ladder, 2015). With an unlimited generator there
+    is no need to reuse items, so every submission gets fresh chips and the score estimates the
+    expectation over the chip distribution, with a confidence interval from n. Fairness across
+    submissions comes from the distribution, not from identical items.
+    """
+    seed = int.from_bytes(hashlib.sha256(secret + b"|" + submission.encode()).digest()[:8], "big")
+    return [generate(seed, i, family) for i in range(n)]

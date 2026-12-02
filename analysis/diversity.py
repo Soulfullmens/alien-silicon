@@ -5,7 +5,7 @@ cost model v1 and asks: how often does each variant win, and how much does a ker
 familiar chip lose on alien ones? If one tiling won everywhere, chips would be interchangeable and
 there would be nothing to invent: the benchmark's premise would fail.
 
-    python analysis/diversity.py --chips 100 --seed 1      # writes analysis/results/diversity_v1.json
+    python analysis/diversity.py --chips 100 --family alien         # writes analysis/results/diversity_v2_alien.json
 """
 
 import argparse
@@ -25,12 +25,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--chips", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--out", type=Path, default=Path(__file__).parent / "results" / "diversity_v1.json")
+    ap.add_argument("--family", default="alien", choices=("alien", "truly-alien"))
+    ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args()
+    a.out = a.out or Path(__file__).parent / "results" / f"diversity_v{GENERATOR_VERSION}_{a.family}.json"
     familiar = {n: sweep(load_chip(n), SHAPE) for n in ("t4-guess", "blackwell-like-guess")}
     t4_best = min(familiar["t4-guess"], key=familiar["t4-guess"].get)
     rows = []
-    for chip in generate_many(a.seed, a.chips):
+    for chip in generate_many(a.seed, a.chips, a.family):
         cyc = sweep(chip, SHAPE)
         best = min(cyc, key=cyc.get)
         # How good is the T4-tuned kernel here? 0 if it cannot even launch.
@@ -39,7 +41,7 @@ def main() -> None:
     wins = Counter(r["best"] for r in rows)
     fracs = [r["t4_kernel_frac"] for r in rows]
     summary = {
-        "generator_version": GENERATOR_VERSION, "seed": a.seed, "chips": a.chips, "shape": SHAPE,
+        "generator_version": GENERATOR_VERSION, "family": a.family, "seed": a.seed, "chips": a.chips, "shape": SHAPE,
         "variants": len(GEMM_TILES), "familiar_best": {n: min(c, key=c.get) for n, c in familiar.items()},
         "distinct_winners": len(wins), "top_winner_share": wins.most_common(1)[0][1] / a.chips,
         "winners": dict(wins.most_common()),

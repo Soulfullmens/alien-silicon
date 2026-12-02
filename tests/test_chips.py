@@ -90,11 +90,38 @@ def test_generator_is_deterministic_and_valid():
 
 
 def test_generator_covers_every_odd_feature_and_wide_ranges():
-    chips = generate_many(3, 300)
+    chips = generate_many(3, 300) + generate_many(3, 100, "truly-alien")
     seen = {f for c in chips for f in c["generator"]["odd_features"]}
     assert seen == set(ODD_FEATURES)
     ratio = [c["mma"]["ops_per_clk_per_sm"] / c["mufu"]["ops_per_clk_per_sm"] for c in chips]
     assert max(ratio) / min(ratio) > 100  # MMA-vs-exp balance varies by orders of magnitude
+
+
+def test_alien_chips_stay_inside_real_silicon():
+    from aliensilicon.chips.generate import REALISM, ridge
+
+    lo, hi = REALISM["ridge_flops_per_byte"]
+    s_lo, s_hi = REALISM["smem_per_sm_bytes"]
+    for c in generate_many(5, 200):
+        assert lo <= ridge(c) <= hi and s_lo <= c["smem_per_sm_bytes"] <= s_hi
+        assert "tiny_smem" not in c["generator"]["odd_features"]
+    wild = [ridge(c) for c in generate_many(5, 200, "truly-alien")]
+    assert min(wild) < lo / 2 and max(wild) > hi * 2  # the unbounded family really is outside
+    wild_chips = generate_many(5, 3, "truly-alien")
+    assert all(c["family"] == "truly-alien" and c["name"].startswith("talien-") for c in wild_chips)
+
+
+def test_realism_table_matches_its_bounds():
+    """The bounds come from the cited accelerators: every one of them must satisfy them."""
+    import json
+
+    from aliensilicon.chips import HERE
+    from aliensilicon.chips.generate import REALISM
+
+    lo, hi = REALISM["ridge_flops_per_byte"]
+    for a in json.loads((HERE / "realism.json").read_text())["accelerators"]:
+        assert lo <= a["tflops_fp16_dense"] / a["dram_tb_s"] <= hi, a["name"]
+        assert REALISM["smem_per_sm_bytes"][0] <= a["smem_per_sm_kb"] * 1024 <= REALISM["smem_per_sm_bytes"][1]
 
 
 def test_odd_features_do_what_they_say():
@@ -105,7 +132,9 @@ def test_odd_features_do_what_they_say():
             assert not c["async_copy"]
         if "slow_imul" in odd:
             assert c["int"]["imul_ops_per_clk_per_sm"] * 16 <= c["int"]["ops_per_clk_per_sm"] * 1.0001
-        if "tiny_smem" in odd:
+    for i in range(100):
+        c = generate(11, i, "truly-alien")
+        if "tiny_smem" in c["generator"]["odd_features"]:
             assert c["smem_per_sm_bytes"] <= 16384
 
 

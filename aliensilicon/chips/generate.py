@@ -1,22 +1,34 @@
 """Alien chip generator (§10.3): seeded, validated chips nobody has programmed.
 
 Each chip starts from a familiar base profile, scales every throughput, bandwidth, capacity and
-latency by an independent log-uniform factor in [1/4, 4], then adds 0-2 odd features. The result
-must pass `validate`; a chip that breaks a sanity rule is repaired once, else resampled.
-Same (seed, index, GENERATOR_VERSION) -> same chip, byte for byte.
+latency by an independent log-uniform factor in [1/4, 4], then adds 0-2 odd features. Two families:
+
+- "alien": must look like real silicon. Its roofline ridge point (FLOPs per DRAM byte) and SMEM per SM
+  must lie inside the range of six real accelerators (realism.json, vendor sources). Out-of-range draws
+  are re-drawn, not clamped, so chips do not pile up on the bounds.
+- "truly-alien": no realism bounds, plus features no real chip has (e.g. tiny SMEM). This is §10.2's
+  "bottlenecks with no textbook precedent" family, kept separate so results never mix the two.
+
+Same (seed, index, family, GENERATOR_VERSION) -> same chip, byte for byte. v1 (no realism bounds)
+produced analysis/results/diversity_v1.json; it is reproducible from git history.
 """
 from __future__ import annotations
 
 import copy
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from . import ChipError, load_chip, validate
 
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 BASES = ("t4-guess", "blackwell-like-guess")
+REALISM = json.loads((Path(__file__).parent / "realism.json").read_text())["bounds"]
+FAMILIES = ("alien", "truly-alien")
+_UNREAL = {"tiny_smem"}  # odd features outside every real chip: truly-alien only
 
 # (path, integer?) of every parameter scaled by the log-uniform factor.
 _SCALED = [
@@ -94,9 +106,18 @@ def _repair(c: dict) -> None:
     c["mma"]["ops_per_clk_per_sm"] = max(c["mma"]["ops_per_clk_per_sm"], 2 * c["fma"]["f16_ops_per_clk_per_sm"])
 
 
-def generate(seed: int, index: int) -> dict[str, Any]:
-    """Chip number `index` of generator run `seed`."""
-    rng = np.random.default_rng([GENERATOR_VERSION, seed, index])
+def ridge(c: dict[str, Any]) -> float:
+    """Roofline ridge point: peak MMA FLOPs per byte of DRAM bandwidth (clock cancels)."""
+    return c["mma"]["ops_per_clk_per_sm"] * c["num_sm"] / c["gmem_bw_bytes_per_clk"]
+
+
+def realistic(c: dict[str, Any]) -> bool:
+    lo, hi = REALISM["ridge_flops_per_byte"]
+    s_lo, s_hi = REALISM["smem_per_sm_bytes"]
+    return lo <= ridge(c) <= hi and s_lo <= c["smem_per_sm_bytes"] <= s_hi
+
+
+def _draw(rng: np.random.Generator, family: str) -> tuple[dict[str, Any], str, list[str]]:
     base = str(rng.choice(BASES))
     c = copy.deepcopy(load_chip(base))
     for path, is_int in _SCALED:
@@ -106,21 +127,35 @@ def generate(seed: int, index: int) -> dict[str, Any]:
     c["fma"]["f16_ops_per_clk_per_sm"] = 2 * c["fma"]["f32_ops_per_clk_per_sm"]
     c["smem_per_cta_max_bytes"] = c["smem_per_sm_bytes"]
     c["l2_bytes"] = max(c["l2_bytes"], 65536)
-    odd = sorted(rng.choice(sorted(ODD_FEATURES), size=int(rng.integers(0, 3)), replace=False).tolist())
+    pool = sorted(ODD_FEATURES) if family == "truly-alien" else sorted(set(ODD_FEATURES) - _UNREAL)
+    odd = sorted(rng.choice(pool, size=int(rng.integers(0, 3)), replace=False).tolist())
     for name in odd:
         ODD_FEATURES[name](c, rng)
     c["smem_per_cta_max_bytes"] = min(c["smem_per_cta_max_bytes"], c["smem_per_sm_bytes"])
     c["mma"]["k_chunk"] = int(rng.choice([4, 8, 16, 32]))
     c["mufu"]["ulp_error"] = int(rng.choice([1, 2, 4]))
-    c.update(name=f"alien-s{seed}-{index:04d}", family="alien", seed=seed,
-             generator={"version": GENERATOR_VERSION, "base": base, "odd_features": odd},
-             notes=f"Generated (v{GENERATOR_VERSION}) from {base}, odd features: {', '.join(odd) or 'none'}.")
     _repair(c)
-    try:
-        return validate(c)
-    except ChipError:  # pragma: no cover - _repair covers every rule a scale can break; kept as a guard
-        return generate(seed, index + 1_000_000)
+    return c, base, odd
 
 
-def generate_many(seed: int, n: int) -> list[dict[str, Any]]:
-    return [generate(seed, i) for i in range(n)]
+def generate(seed: int, index: int, family: str = "alien") -> dict[str, Any]:
+    """Chip number `index` of generator run `seed` in `family` ("alien" or "truly-alien")."""
+    if family not in FAMILIES:
+        raise ValueError(f"family must be one of {FAMILIES}")
+    for attempt in range(10_000):
+        rng = np.random.default_rng([GENERATOR_VERSION, FAMILIES.index(family), seed, index, attempt])
+        c, base, odd = _draw(rng, family)
+        if family == "truly-alien" or realistic(c):
+            break
+    else:  # pragma: no cover - acceptance is ~1 in 4; 10k misses means the bounds are inconsistent
+        raise ChipError("realism bounds reject every draw; check realism.json")
+    prefix = "alien" if family == "alien" else "talien"
+    c.update(name=f"{prefix}-s{seed}-{index:04d}", family=family, seed=seed,
+             generator={"version": GENERATOR_VERSION, "base": base, "odd_features": odd},
+             notes=f"Generated (v{GENERATOR_VERSION}, {family}) from {base}, odd features: {', '.join(odd) or 'none'}; "
+                   f"ridge {ridge(c):.0f} FLOP/B.")
+    return validate(c)
+
+
+def generate_many(seed: int, n: int, family: str = "alien") -> list[dict[str, Any]]:
+    return [generate(seed, i, family) for i in range(n)]

@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-03 · Evaluation design revised after reading the literature
+
+1. **Sealed seasons replaced by fresh chips per submission** (`bench.evaluation_chips`). Reuse of a test set, not its secrecy, is what leaks (Dwork et al. 2015; Blum & Hardt 2015). The season secret is still committed by hash and revealed afterwards for audit (`bench.commit`).
+2. **Curriculum ranks by learnability m(1−m), not regret** (Rutherford et al. 2024; Beukman et al. 2024). Regret stays available for worst-case evaluation. Mutation must stay valid and realistic, and raises instead of silently returning the parent.
+3. **Generator v2 with two families.** `alien` chips are re-drawn until ridge ∈ [140, 450] FLOP/byte and SMEM/SM ∈ [64, 228] KB, from six cited accelerators (`chips/realism.json`; corrected: MI300X's 256 MB is Infinity Cache, its L2 is 32 MB). L2 is not bounded in absolute terms because our tasks are scaled down. `truly-alien` keeps the unbounded v1 behavior. Premise test on `alien`: 9 distinct winners, T4 kernel at a median 0.76 of the best.
+4. **Profiles `a100-guess`, `l4-guess`, `h100-guess`** from vendor specs, so sim-to-real compares each GPU with its own profile. `analysis/modal_sim2real.py` measures all three in one command.
+
 ## 2026-12-03 · RL environment, real-hardware path, two judge fixes
 
 1. **`aliensilicon/bench`:** `KernelEnv` (exact, headroom-normalized progress reward; rejected kernels earn 0), `Curriculum` (exact-regret prioritized replay + mutation over generated chips), sealed seasons (seed commitment). See `strategy.md` §6.
