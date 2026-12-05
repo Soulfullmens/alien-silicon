@@ -28,3 +28,12 @@ def test_spearman():
 
     assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
     assert spearman([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)
+
+
+def test_t4_triton_profile_matches_what_triton_does_on_sm75():
+    """No tensor cores through Triton on a T4, so the profile must put GEMM on the FMA pipe."""
+    from aliensilicon.cost import estimate
+
+    dims = gemm_dims({"M": 512, "N": 512, "K": 512}, 64, 64, 32)
+    r = estimate(gemm_variant(64, 64, 32), load_chip("t4-triton"), dims)
+    assert "mma_fallback" in r["flags"] and "MMA" not in r["work"]

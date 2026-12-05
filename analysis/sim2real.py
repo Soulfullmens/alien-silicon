@@ -6,6 +6,9 @@ FMA path, since Triton has no T4 tensor-core support):
     pip install -e ".[gpu]"
     python analysis/sim2real.py measure --out analysis/results/real_<gpu>.json
 
+Free option: a Colab or Kaggle T4 runs step 1 directly (no Modal). Triton has no T4 tensor-core path,
+so compare it with the profile that models that: `--chip t4-triton`.
+
 Step 2, anywhere (CPU is fine):
 
     python analysis/sim2real.py compare analysis/results/real_<gpu>.json --chip <profile>
