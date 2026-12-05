@@ -45,12 +45,13 @@ def test_reward_is_normalized_by_physics_headroom():
     assert env.score() == pytest.approx(0.5)
 
 
-def test_w3_is_not_saturated_even_though_its_baseline_tops_its_family():
-    """The W3 family has no fusion or online softmax, so its best is the baseline; the bound is far below.
-    A discovery beyond the family must still be rewarded, and SATURATED must not be 'correct' here."""
+def test_w3_is_not_saturated_even_where_its_family_has_no_headroom():
+    """The W3 family has no fusion or online softmax, so its best is at or near the baseline while the
+    physics bound is far below. A discovery beyond the family must still be rewarded, and SATURATED must
+    not be 'correct' here."""
     env = KernelEnv(TASKS["w3"], load_chip("a100-guess"), budget=1)
     env.reset()
-    assert env.t_family == pytest.approx(env.t_base) and not env.saturated and env.headroom > 1
+    assert env.t_family > 0.95 * env.t_base and not env.saturated and env.headroom > 1
     env.t_best = env.t_family / 2  # pretend a fused kernel halved the time
     assert env.score() > 0 and env.frac_opt() == pytest.approx(2.0)
 

@@ -21,7 +21,7 @@ The same engine answers a question chip designers pay for: *which design runs AI
 
 | | Idea | Status |
 |---|---|---|
-| 1 | **Alien chips.** Procedurally generated chips with odd features (23 shared-memory banks, no async copy, a slow exp unit, a fast tensor core). There is nothing to memorize, and the best possible kernel is computed exactly, so "how good is the AI?" gets a number. On 100 generated chips that stay inside the range of real accelerators, 9 different GEMM tilings win, and a T4-tuned kernel reaches a median 76% of the best ([premise test](docs/strategy.md#3-the-premise-test-done-2026-12-03)). | **Generator built** |
+| 1 | **Alien chips.** Procedurally generated chips with odd features (23 shared-memory banks, no async copy, a slow exp unit, a fast tensor core). There is nothing to memorize, and the best possible kernel is computed exactly, so "how good is the AI?" gets a number. On 100 generated chips that stay inside the range of real accelerators, 10 different GEMM tilings win, and a T4-tuned kernel reaches a median 75% of the best ([premise test](docs/strategy.md#3-the-premise-test-done-2026-12-03)). | **Generator built** |
 | 2 | **A judge you can't fool.** Agent code builds in a sandbox. The IR is accepted only if it rebuilds byte for byte. Index bounds are **proven with Z3 for every valid shape**. Barrier and cross-CTA **races are detected even though the simulator runs threads in lockstep**. 24 hidden tests plus one at the timing shape, input-mutation checks, physics lower bounds, and a **judge mutation score: 105/105 deliberately broken kernels caught.** | **Built** |
 | 3 | **Time-machine test.** Give a model trained before FlashAttention-4 the raw specs of a Blackwell-like chip. Does it *re-invent* FA4's tricks, with zero hints? | Phase 2 |
 | 4 | **Pre-silicon co-design (Studio).** Feed in 10–20 candidate chip designs and the models you care about. The engine writes and verifies kernels for each design, then tells you which design wins and why. | Phase 3 |
@@ -127,7 +127,7 @@ L0 Hardware   chip JSON schema · profiles · alien chip generator              
 | Triton backend for real GPUs; SMEM model checked against the Triton compiler | `backends/triton/` |
 | Chip profiles for A100, L4 and H100 from vendor specs; generator realism bounds from 6 cited accelerators | `aliensilicon/chips/` |
 | LLM agent runner: any OpenAI-compatible endpoint, §18 session protocol, no-hints prompt, budget guard, transcripts | `agent/` |
-| 297 tests, CI on Python 3.11 and 3.12 | `tests/` |
+| 299 tests, CI on Python 3.11 and 3.12 | `tests/` |
 
 Next: the cycle-level list scheduler with bank conflicts, latency and async pipelining (cost model v2, Weeks 4–5). Then hand-written FlashAttention-style kernels to validate the simulator (Gate 1), and calibration on a real T4 (Gate 2). The full plan is in [`docs/master_plan.md`](docs/master_plan.md); where we fit in the field and what we build next is in [`docs/strategy.md`](docs/strategy.md).
 

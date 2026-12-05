@@ -74,8 +74,8 @@
     "latency_clk": 4
   },
   "reduce": {
-    "warp_shuffle_clk": 8,
-    "cta_reduce_clk_per_warp": 24
+    "warp_shuffle_clk": 1,
+    "cta_exchange_clk": 24
   },
   "branch_divergence_penalty": 1.0,
   "launch_overhead_clk": 4500,

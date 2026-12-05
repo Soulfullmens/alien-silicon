@@ -32,6 +32,65 @@ def gemm_kernel(A, B, C, M, N, K, BM: tl.constexpr, BN: tl.constexpr, BK: tl.con
     tl.store(C + rm[:, None] * N + rn[None, :], acc.to(tl.float16))
 
 
+@triton.jit
+def softmax_kernel(X, Y, rows, cols, R: tl.constexpr, BLOCK: tl.constexpr):
+    """W2 family variant: R rows per program, whole row in registers (as aliensilicon.search's W2 family)."""
+    r = tl.program_id(0) * R + tl.arange(0, R)
+    c = tl.arange(0, BLOCK)
+    mask = (r[:, None] < rows) & (c[None, :] < cols)
+    x = tl.load(X + r[:, None] * cols + c[None, :], mask=mask, other=-float("inf")).to(tl.float32)
+    m = tl.max(x, axis=1)
+    e = tl.exp2((x - m[:, None]) * 1.4426950408889634)
+    s = tl.sum(e, axis=1)
+    tl.store(Y + r[:, None] * cols + c[None, :], (e / s[:, None]).to(tl.float16), mask=mask)
+
+
+def softmax_compile_report(r: int, threads: int, cols: int, arch: int = 75) -> dict[str, Any]:
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    sig = {"X": "*fp16", "Y": "*fp16", "rows": "i32", "cols": "i32", "R": "constexpr", "BLOCK": "constexpr"}
+    src = ASTSource(softmax_kernel, sig, constexprs={"R": r, "BLOCK": triton.next_power_of_2(cols)})
+    k = triton.compile(src, target=GPUTarget("cuda", arch, 32), options={"num_warps": threads // 32})
+    return {"arch": arch, "smem_bytes": k.metadata.shared, "ptx_lines": k.asm["ptx"].count("\n")}
+
+
+def measure_softmax(shape: dict[str, int], variants: list[tuple[int, int]]) -> dict[str, Any]:
+    """On a GPU: time and check every W2 family variant (rows per program, threads)."""
+    import numpy as np
+    import torch
+
+    from aliensilicon.tasks import check
+
+    rows, cols = shape["rows"], shape["cols"]
+    g = torch.Generator(device="cpu").manual_seed(0)
+    x = (torch.rand(rows, cols, generator=g) * 3).half().cuda()
+    xd = x.double().cpu().numpy()
+    ref = np.exp(xd - xd.max(1, keepdims=True))
+    ref /= ref.sum(1, keepdims=True)
+    out = {"task": "w2", "device": torch.cuda.get_device_name(),
+           "capability": list(torch.cuda.get_device_capability()), "triton": triton.__version__,
+           "torch": torch.__version__, "shape": shape, "results": {}}
+    for r, t in variants:
+        y = torch.empty_like(x)
+
+        def run(r=r, t=t, y=y):
+            softmax_kernel[(triton.cdiv(rows, r),)](x, y, rows, cols, R=r, BLOCK=triton.next_power_of_2(cols),
+                                                     num_warps=t // 32)
+
+        try:
+            run()
+            torch.cuda.synchronize()
+            ok = check(y.cpu().numpy(), ref)
+            ms = triton.testing.do_bench(run, warmup=25, rep=100)
+        except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
+            out["results"][f"r{r}_t{t}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
+            continue
+        out["results"][f"r{r}_t{t}"] = {"ms": float(ms), "correct": bool(ok),
+                                        "gb_s": 4 * rows * cols / (ms * 1e-3) / 1e9}
+    return out
+
+
 def compile_report(bm: int, bn: int, bk: int, arch: int = 80, num_stages: int = 1) -> dict[str, Any]:
     """Compile one variant for an NVIDIA target with the real Triton toolchain; no GPU needed."""
     from triton.backends.compiler import GPUTarget

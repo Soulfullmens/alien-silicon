@@ -32,9 +32,10 @@ Supporting evidence that our design level is right: **Contour** (2026) finds age
 
 The whole idea fails if one kernel is best on every chip. `analysis/diversity.py` sweeps 27 GEMM tilings over 100 generated chips per family with cost model v1 (SMEM model checked against the Triton compiler):
 
-| Family (generator v2) | Distinct winners of 27 | Top winner's share | T4-tuned kernel, median fraction of best | Chips where it is below 0.8 |
+| Family | Distinct winners of 27 | Top winner's share | T4-tuned kernel, median fraction of best | Chips where it is below 0.8 |
 |---|---|---|---|---|
-| **alien**: inside real-silicon bounds | **9** | 23% | **0.76** | 58% |
+| **alien** (generator v3): inside real-silicon bounds | **10** | 21% | **0.75** | 65% |
+| alien (generator v2) | 9 | 23% | 0.76 | 58% |
 | truly-alien: unbounded | 12 | 24% | 0.72 | 65% |
 
 History, kept so the numbers stay honest: generator v1 (no realism bounds) first gave 16 winners, then 13 after the SMEM fix. About a third of that diversity came from chips no one could build.
@@ -126,3 +127,11 @@ Weight training (steps 2–4 at scale) needs GPUs we do not have here; everythin
 | An LLM API key and a spending cap | First leaderboard; first agent trajectories | ~$20–50 for 3 tasks × 24 chips × 8 steps |
 | sm_80+ GPUs for ~30 minutes: A100, L4 and H100 | `modal run analysis/modal_sim2real.py`, then `sim2real.py compare` against `a100-guess`, `l4-guess`, `h100-guess`: three architectures, not one | about $1–3 of Modal's free monthly credit; a free T4 only checks the FMA path |
 | GPU time for weight training (later) | RL on a small open model | not needed until the leaderboard shows a gap |
+
+## 10. Discovery is measurable (2026-12-05)
+
+The benchmark only matters if a real discovery shows up in its numbers. `tests/fixtures/attention_online.py` is a single-pass online-softmax attention kernel (the FlashAttention idea) written in our DSL. It passes the full judge with bounds proven, and on all 11 chips tried (5 familiar, 6 alien) it beats every kernel of the W3 search family by 1.06–1.69× (`beyond_family`) and earns reward. Kept as a test, never shown to agents.
+
+What it exposed: reductions dominated simulated attention time. Two causes:
+1. **Fixed (matches the compiler):** the cost model serialized a tile's rows in batches and charged the cross-warp step per warp. It now counts shuffles exactly as Triton emits them for the softmax family (tested against the compiler's PTX), at the documented shuffle throughput, plus one exchange per reduction. Reduce cost in attention fell 2.5×.
+2. **Open design decision:** §8.2b fixes a row-major element-to-thread mapping, but I-5 says the real backend (TileLang) picks its own fragment layout for MMA tiles, where a row lives inside a 4-lane group and reductions are about 6× cheaper. The cost model follows §8.2b, so it still overcharges reductions on MMA output tiles, which would hide the exp-unit effect Gate G1 tests (Blackwell-like vs balanced). Recommended: model the MMA fragment layout for tiles that come from `mma` (as the real lowering does), and fit the reduction parameters with `sim2real.py measure --task w2` on a free T4.

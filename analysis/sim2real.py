@@ -13,8 +13,10 @@ Step 2, anywhere (CPU is fine):
 
     python analysis/sim2real.py compare analysis/results/real_<gpu>.json --chip <profile>
 
-Prints Spearman rho between simulated kernel_cycles and measured time over the 27 GEMM tilings.
-Gate G2 passes at rho >= 0.8; 0.6-0.8 is moderate fidelity (master plan I-9).
+Prints Spearman rho between simulated kernel_cycles and measured time over a kernel family:
+`--task w1` (27 GEMM tilings, the default) or `--task w2` (9 softmax variants: reductions, exp and memory
+traffic, no tensor cores, so a free T4 measures it like for like). Gate G2 passes at rho >= 0.8; 0.6-0.8
+is moderate fidelity (master plan I-9).
 """
 import argparse
 import json
@@ -23,6 +25,7 @@ from pathlib import Path
 import numpy as np
 
 SHAPE = {"M": 2048, "N": 2048, "K": 2048}
+W2_SHAPE = {"rows": 8192, "cols": 2048}
 
 
 def spearman(a: list[float], b: list[float]) -> float:
@@ -36,6 +39,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("measure")
     m.add_argument("--out", type=Path, required=True)
+    m.add_argument("--task", default="w1", choices=("w1", "w2"))
     m.add_argument("--num-stages", type=int, default=1, help="1 matches the IR kernels (no pipelining)")
     c = sub.add_parser("compare")
     c.add_argument("real", type=Path)
@@ -45,9 +49,14 @@ def main() -> None:
     from aliensilicon.search import GEMM_TILES
 
     if a.cmd == "measure":
-        from backends.triton import measure
+        from backends.triton import measure, measure_softmax
 
-        r = measure(SHAPE, list(GEMM_TILES), num_stages=a.num_stages)
+        if a.task == "w2":
+            from aliensilicon.search import W2_VARIANTS
+
+            r = measure_softmax(W2_SHAPE, list(W2_VARIANTS))
+        else:
+            r = measure(SHAPE, list(GEMM_TILES), num_stages=a.num_stages)
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(json.dumps(r, indent=1) + "\n")
         print(json.dumps(r, indent=1))
@@ -58,7 +67,13 @@ def main() -> None:
 
     real = json.loads(a.real.read_text())
     shape = real["shape"]
-    sim = sweep(load_chip(a.chip), shape)
+    if real.get("task") == "w2":
+        from aliensilicon.search import task_sweep
+        from aliensilicon.tasks import TASKS
+
+        sim = task_sweep(TASKS["w2"], load_chip(a.chip), shape)
+    else:
+        sim = sweep(load_chip(a.chip), shape)
     ok = {t: v["ms"] for t, v in real["results"].items() if v.get("correct")}
     wrong = [t for t, v in real["results"].items() if "correct" in v and not v["correct"]]
     common = sorted(set(sim) & set(ok))

@@ -93,10 +93,10 @@
     },
     "reduce": {
       "type": "object", "additionalProperties": false,
-      "required": ["warp_shuffle_clk", "cta_reduce_clk_per_warp"],
+      "required": ["warp_shuffle_clk", "cta_exchange_clk"],
       "properties": {
         "warp_shuffle_clk": {"$ref": "#/$defs/pos"},
-        "cta_reduce_clk_per_warp": {"$ref": "#/$defs/pos"}
+        "cta_exchange_clk": {"$ref": "#/$defs/pos"}
       }
     },
     "branch_divergence_penalty": {"$ref": "#/$defs/nonneg"},

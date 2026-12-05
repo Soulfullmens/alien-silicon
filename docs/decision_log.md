@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-05 · Discovery is measurable; reduction cost re-based on the compiler
+
+1. **A FlashAttention-style kernel (single pass, online softmax) is a test fixture** (`tests/fixtures/attention_online.py`): correct, bounds proven, beats the W3 family on every chip tried, rewarded. This is the benchmark's central claim, now checked end to end.
+2. **Reduction cost model re-based on what Triton emits:** shuffles per warp = groups held × (log2 lanes of the group in the warp + log2 warps spanned), one cross-warp exchange per reduction (Triton allocates 4 B × rows × warps of SMEM for it: all rows at once). Charged at `warp_shuffle_clk` = 1 (CUDA Programming Guide throughput table: 32 shuffle results per clock per SM) plus `cta_exchange_clk` (renamed from `cta_reduce_clk_per_warp`, whose name was wrong; value 24 is still a guess to calibrate). Tested against the compiler's PTX for all 9 W2 variants. Generator bumped to v3 because profiles changed.
+3. **W2 sim-to-real** (`sim2real.py measure --task w2`): softmax has no tensor cores, so a free T4 measures it like for like; it is the calibration run for reductions, exp and memory.
+4. **Open decision (see `strategy.md` §10):** §8.2b's fixed row-major mapping vs I-5's compiler-chosen fragment layout for MMA tiles. Recommended: model the fragment layout for `mma` outputs.
+
 ## 2026-12-05 · Search families for W2/W3, scoring against the physics bound, reduce-scope hole
 
 1. **Judge hole closed (red team C6):** a kernel could claim a cheap `scope="warp"` reduce while reducing across several warps; the interpreter computed the full result and the cost model charged the cheap scope. Now, under the §8.2b mapping (element i in thread i mod threads, 32-lane warps), every reduced group must sit in one warp (`warp`) or one thread (`thread`), else `InterpError`. Chips must have `warp_size` 32.

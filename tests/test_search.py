@@ -29,3 +29,20 @@ def test_families_differ_across_chips():
     for tid in ("w1", "w2"):
         winners = {task_optimum(TASKS[tid], c)[0] for c in generate_many(9, 12)}
         assert len(winners) > 1, tid
+
+
+def test_a_flashattention_style_discovery_is_verified_and_rewarded():
+    """The benchmark's central claim: if an agent finds the online-softmax trick (single pass, running max
+    and sum), the judge accepts it, it beats every kernel of the W3 family, and the reward reflects it."""
+    from pathlib import Path
+
+    from aliensilicon.bench import KernelEnv
+    from aliensilicon.chips.generate import generate
+
+    src = (Path(__file__).parent / "fixtures" / "attention_online.py").read_text()
+    for chip in (load_chip("t4-guess"), load_chip("blackwell-like-guess"), generate(1, 0)):
+        env = KernelEnv(TASKS["w3"], chip, budget=1)
+        env.reset()
+        _, reward, _, info = env.step(src)
+        assert info["correct"] and info["beyond_family"], (chip["name"], info["stage"], info["detail"])
+        assert reward > 0 and env.frac_opt() > 1.1

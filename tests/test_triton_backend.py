@@ -37,3 +37,23 @@ def test_t4_triton_profile_matches_what_triton_does_on_sm75():
     dims = gemm_dims({"M": 512, "N": 512, "K": 512}, 64, 64, 32)
     r = estimate(gemm_variant(64, 64, 32), load_chip("t4-triton"), dims)
     assert "mma_fallback" in r["flags"] and "MMA" not in r["work"]
+
+
+def test_reduce_model_matches_the_shuffles_triton_emits():
+    """Per-warp shuffle count of one row reduction, for every W2 family variant, equals what the Triton
+    compiler generates (two reductions per softmax: max and sum)."""
+    import triton
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    from aliensilicon.cost import reduce_structure
+    from aliensilicon.search import W2_VARIANTS
+    from backends.triton import softmax_kernel
+
+    sig = {"X": "*fp16", "Y": "*fp16", "rows": "i32", "cols": "i32", "R": "constexpr", "BLOCK": "constexpr"}
+    for r, t in W2_VARIANTS:
+        k = triton.compile(ASTSource(softmax_kernel, sig, constexprs={"R": r, "BLOCK": 2048}),
+                           target=GPUTarget("cuda", 75, 32), options={"num_warps": t // 32})
+        shuffles, cross_warp = reduce_structure((r, 2048), 1, t, 32)
+        assert k.asm["ptx"].count("shfl.sync") == 2 * shuffles // (t // 32), (r, t)
+        assert cross_warp

@@ -201,9 +201,10 @@ def _build(source: str) -> Kernel:
     return next(iter(build_submission(source).values()))
 
 
-def task_sweep(task: Any, chip: dict[str, Any]) -> dict[str, float]:
-    """kernel_cycles of every family variant that fits the chip, at the task's timing shape."""
-    dims = task.dims(task.timed) | task.timed
+def task_sweep(task: Any, chip: dict[str, Any], shape: dict[str, int] | None = None) -> dict[str, float]:
+    """kernel_cycles of every family variant that fits the chip, at `shape` (default: the timing shape)."""
+    shape = shape or task.timed
+    dims = task.dims(shape) | shape
     out = {}
     for name, src in family_sources(task.id).items():
         try:

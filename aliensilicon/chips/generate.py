@@ -24,7 +24,7 @@ import numpy as np
 
 from . import ChipError, load_chip, validate
 
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 3  # v3: reduce parameters renamed and re-based (2026-12-05)
 BASES = ("t4-guess", "blackwell-like-guess")
 REALISM = json.loads((Path(__file__).parent / "realism.json").read_text())["bounds"]
 FAMILIES = ("alien", "truly-alien")
@@ -40,7 +40,7 @@ _SCALED = [
     ("fma.f32_ops_per_clk_per_sm", False), ("fma.latency_clk", False),
     ("mufu.ops_per_clk_per_sm", False), ("mufu.latency_clk", False),
     ("int.ops_per_clk_per_sm", False), ("int.imul_ops_per_clk_per_sm", False),
-    ("reduce.warp_shuffle_clk", False), ("reduce.cta_reduce_clk_per_warp", False),
+    ("reduce.warp_shuffle_clk", False), ("reduce.cta_exchange_clk", False),
 ]
 
 

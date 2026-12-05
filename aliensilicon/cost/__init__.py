@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
+from functools import cache
 from typing import Any
 
 import numpy as np
@@ -362,12 +363,11 @@ class _CTA:
         self.work[self.fma_unit(dtype)] += self.lane_ops(self.numel(x))
         if op.attrs["scope"] == "thread":
             return
-        warps = self.lanes // self.ws
+        shuffles, cross_warp = reduce_structure(self.shape(x), op.attrs["axis"], self.k.threads, self.ws)
         red = self.chip["reduce"]
-        steps = math.ceil(math.log2(self.ws)) * red["warp_shuffle_clk"]
-        if op.attrs["scope"] == "cta":
-            steps += warps * red["cta_reduce_clk_per_warp"]
-        self.work["REDUCE"] += math.ceil(self.numel(op.outputs[0]) / warps) * steps
+        self.work["REDUCE_SHFL"] += shuffles * red["warp_shuffle_clk"]  # SM shuffle throughput
+        if cross_warp:
+            self.work["REDUCE_X"] += red["cta_exchange_clk"]  # one SMEM round trip + barrier: latency
 
     def op_program_id(self, op: Op) -> None:
         self.scalars[op.outputs[0]] = self.pid[op.attrs["axis"]]
@@ -435,6 +435,25 @@ class _CTA:
         self.scalars[out] = bool(r) if r.dtype == np.bool_ else int(r)
 
 
+@cache
+def reduce_structure(shape: tuple[int, ...], axis: int, threads: int, ws: int) -> tuple[int, bool]:
+    """(warp shuffle instructions per CTA, needs a cross-warp exchange) for one reduce, under the §8.2b
+    mapping (element i lives in thread i mod threads). Matches what Triton emits for the W2 family: each
+    warp shuffles every group it holds a part of, log2(lanes of the group in that warp) times within the
+    warp plus log2(warps the group spans) times after one SMEM exchange shared by all groups
+    (tests/test_triton_backend.py)."""
+    n = math.prod(shape)
+    owner = (np.arange(n, dtype=np.int64) % threads).reshape(shape)
+    groups = np.moveaxis(owner, axis, -1).reshape(-1, shape[axis])
+    warp = groups // ws
+    lanes = max(len(np.unique(g[w == u])) for g, w in ((groups[i], warp[i]) for i in range(min(len(groups), 64)))
+                for u in np.unique(w))
+    spans = max(len(np.unique(w)) for w in warp[:64])
+    rounds = math.ceil(math.log2(lanes)) + math.ceil(math.log2(spans))
+    partials = sum(len(np.unique(w)) for w in warp)  # (group, warp) pairs = per-warp partial results, summed
+    return partials * rounds, spans > 1
+
+
 def _up(x: int, m: int) -> int:
     return -(-x // m) * m
 
@@ -489,7 +508,7 @@ def _launch(k: Kernel, chip: dict[str, Any], dims: dict[str, int]) -> dict[str, 
                            + chip["cost_v1"]["overlap_per_occupancy"] * resident * lanes / ws / max_warps)
     for w in per_sm:
         terms = {u: w[u] / rate[u] for u in (*UNITS[:-1], "SMEM_R", "SMEM_W", "TMEM")}
-        terms["REDUCE"] = w["REDUCE"] / resident  # resident CTAs reduce concurrently
+        terms["REDUCE"] = w["REDUCE_SHFL"] + w["REDUCE_X"] / resident  # exchanges' latency overlaps across CTAs
         terms.update(chip_wide)
         t = _combine(terms, overlap)
         if t > worst_t:
@@ -501,7 +520,8 @@ def _launch(k: Kernel, chip: dict[str, Any], dims: dict[str, int]) -> dict[str, 
         "time_us": _us(cycles, chip),
         "bottleneck": max(worst, key=worst.get), "terms_clk": worst, "overlap_factor": overlap,
         "fixed_clk": fixed, "ctas": len(pids),
-        "work": {u: total[u] for u in UNITS if total[u]},
+        "work": {u: total[u] for u in UNITS if total[u]} | ({"REDUCE": total["REDUCE_SHFL"] + total["REDUCE_X"]}
+                                                           if total["REDUCE_SHFL"] + total["REDUCE_X"] else {}),
         "bytes": {"GMEM": dram, "L2": l2_bytes, "SMEM_R": total["SMEM_R"], "SMEM_W": total["SMEM_W"],
                   "TMEM": total["TMEM"]},
         "resources": {"regs_per_thread": regs, "spill_regs": spill, "smem_bytes_per_cta": fits["smem"],
