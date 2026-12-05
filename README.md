@@ -48,12 +48,12 @@ This is the engine's core claim in miniature: from a chip description alone, it 
 
 *Honest caveat:* this is cost model v1 (analytical, per-unit), and it is not calibrated against real hardware yet. Calibration on a real T4 (target: Spearman ρ ≥ 0.8 between simulated and measured rankings) and a cycle-level scheduler come next.
 
-## Companion track: the ladder
+## Companion project: transformer-ladder
 
-[`ladder/`](ladder/README.md) takes one transformer layer and optimizes it on real hardware at every level, from a
-single CPU core (63.4 s → 42.8 ms, 1,481×, [every step logged](ladder/L2_perf/LOG.md)) through CUDA on a T4 to a
+[transformer-ladder](https://github.com/Soulfullmens/transformer-ladder) takes one transformer layer and optimizes it on
+real hardware at every level, from a single CPU core (63.4 s → 42.8 ms, 1,481×) through CUDA on a T4 to a
 hand-written ring all-reduce across GPUs, with rooflines showing how close each version gets to the hardware limit.
-It is the measured, real-silicon counterpart to the simulator, and where the T4 calibration numbers come from.
+It is the measured, real-silicon counterpart to this simulator.
 
 ## Try it in 60 seconds
 
