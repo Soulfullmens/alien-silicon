@@ -6,3 +6,6 @@ __pycache__/
 build/
 dist/
 .venv/
+ladder/data/
+ladder/**/bin/
+ladder/**/*.o
