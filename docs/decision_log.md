@@ -2,6 +2,14 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-05 · Agent runner (§18)
+
+1. **Any OpenAI-compatible endpoint**, standard library only, so free models (OpenRouter `:free`, Ollama, vLLM) run it at no cost. Claude or other paid APIs plug in the same way later.
+2. **No-hints prompt enforced in code:** chip `name`, `family`, `notes`, `generator` (odd-feature labels) and `cost_v1` are removed, and **baseline comments are stripped** (the W3 baseline comment named "online softmax" as the thing to find). The distance to the optimum is never shown to the agent, so `SATURATED` cannot be answered by reading a number.
+3. **Working paper written by code** from judge-verified results, plus the agent's own HYPOTHESIS/KILL notes marked unverified; no LLM summarizer.
+4. **A pure `SATURATED` declaration is not a submission** (no judge call, no failed attempt). It is correct if the agent already holds ≥ 98% of the headroom or the pair is saturated.
+5. Found while testing: markdown-bold labels (`**KILL:**`) and Windows line endings (a whole kernel was dropped) are now parsed. OpenRouter is blocked from this sandbox's network, so the HTTP path is tested against a local mock endpoint; real runs happen from the user's machine or Colab.
+
 ## 2026-12-05 · Clipped load/store (IR group 2)
 
 1. **`load(src, dst, clip=True, fill=0.0)` and `store(src, dst, clip=True)`.** Only the GMEM side may be clipped; starts must be ≥ 0; out-of-range elements read as `fill` or are dropped. Maps to TileLang's bounds-checked `T.copy` and Triton's masked `tl.load(other=)` / `tl.store`. The attributes appear only when used, so existing kernels and their IR hashes are unchanged.

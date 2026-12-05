@@ -43,6 +43,28 @@ def main(argv: list[str] | None = None) -> int:
         c.add_argument("chip", help="built-in name or path to a chip JSON")
     m = sub.add_parser("mutate", help="judge mutation score: how many broken baselines does the judge catch?")
     m.add_argument("--task", default=None)
+    b = sub.add_parser("bench", help="run an LLM agent on familiar and fresh alien chips")
+    b_sub = b.add_subparsers(dest="bench_cmd", required=True)
+    br = b_sub.add_parser("run", help="any OpenAI-compatible endpoint: OpenRouter (default), Ollama, vLLM, ...")
+    br.add_argument("--model", required=True, help="e.g. qwen/qwen-2.5-coder-32b-instruct:free")
+    br.add_argument("--base-url", default="https://openrouter.ai/api/v1")
+    br.add_argument("--api-key-env", default="OPENROUTER_API_KEY",
+                    help="name of the env var holding the key (never pass a key on the command line)")
+    br.add_argument("--tasks", default="w1,w2,w3")
+    br.add_argument("--familiar", default="t4-guess,a100-guess")
+    br.add_argument("--alien", type=int, default=5, help="fresh alien chips drawn for this run only")
+    br.add_argument("--family", default="alien", choices=("alien", "truly-alien"))
+    br.add_argument("--steps", type=int, default=8, help="judge calls per (task, chip)")
+    br.add_argument("--temperature", type=float, default=0.2)
+    br.add_argument("--seed", type=int, default=None)
+    br.add_argument("--max-tokens", type=int, default=4096)
+    br.add_argument("--max-usd", type=float, default=None, help="per episode; omit for free models")
+    br.add_argument("--usd-per-m-in", type=float, default=0.0)
+    br.add_argument("--usd-per-m-out", type=float, default=0.0)
+    br.add_argument("--max-minutes", type=float, default=None, help="per episode")
+    br.add_argument("--secret-env", default="AS_SEASON_SECRET",
+                    help="env var with the season secret; if unset a random one is made and saved in --out")
+    br.add_argument("--out", type=Path, default=None)
     a = p.parse_args(argv)
 
     from aliensilicon.chips import ChipError, list_profiles, load_chip
@@ -75,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(json.dumps(c, indent=2) if a.chips_cmd == "show" else f"{c['name']}: valid")
         return 0
+    if a.cmd == "bench":
+        return _bench_run(a)
     if a.cmd == "mutate":
         from judge.mutate import score
 
@@ -123,6 +147,40 @@ def main(argv: list[str] | None = None) -> int:
               + ("  PHYSICS FLAG: faster than the compute bound, needs review" if ph["physics_flag"] else ""))
     print(f"  judge {r['provenance']['judge_sha256'][:12]}")
     return 0 if r["correct"] else 1
+
+
+def _bench_run(a: argparse.Namespace) -> int:
+    import os
+    import secrets
+    import time
+
+    from agent import Budget, ChatClient, run_bench
+
+    run_id = time.strftime("%Y%m%d-%H%M%S")
+    out = a.out or Path("runs") / f"{a.model.replace('/', '_').replace(':', '_')}-{run_id}"
+    out.mkdir(parents=True, exist_ok=True)
+    secret_hex = os.environ.get(a.secret_env)
+    if not secret_hex:
+        secret_hex = secrets.token_hex(32)
+        (out / "season_secret.hex").write_text(secret_hex + "\n")  # local run: kept with its results
+    client = ChatClient(a.base_url, a.model, api_key=os.environ.get(a.api_key_env) or None,
+                        temperature=a.temperature, max_tokens=a.max_tokens, seed=a.seed,
+                        usd_per_m_in=a.usd_per_m_in, usd_per_m_out=a.usd_per_m_out)
+    budget = Budget(judge_calls=a.steps, max_usd=a.max_usd,
+                    max_seconds=a.max_minutes * 60 if a.max_minutes else None)
+    s = run_bench(client, out, tasks=a.tasks.split(","), familiar=[c for c in a.familiar.split(",") if c],
+                  alien=a.alien, family=a.family, secret=bytes.fromhex(secret_hex), run_id=run_id, budget=budget)
+    print(f"{a.model}: results in {out}")
+    for fam, r in s["by_family"].items():
+        lo, hi = r["score_ci95"]
+        ci = f" [{lo:.2f}, {hi:.2f}]" if lo == lo else ""
+        mean = "n/a" if r["mean_score"] is None else f"{r['mean_score']:.3f}{ci}"
+        print(f"  {fam:12} {r['episodes']:3} episodes  headroom captured {mean}  "
+              f"beyond best known: {r['beyond_star']}  saturated declared: {r['saturated_declared']}  "
+              f"${r['usd']:.2f}")
+    for e in s["errors"]:
+        print(f"  ERROR {e['chip']} {e['task']}: {e['error']}")
+    return 0 if not s["errors"] else 1
 
 
 def _shape(s: dict[str, int]) -> str:

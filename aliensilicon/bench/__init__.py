@@ -96,9 +96,18 @@ class KernelEnv:
             self.t_best = r["kernel_cycles"]
         reward = self.score() - before
         # What the agent may see (§14.2): verdict per stage and cycles, never the hidden inputs.
+        cost = r.get("cost") or {}
+        profile = None
+        if cost:
+            profile = {"terms_clk": cost["terms_clk"], "occupancy": cost["occupancy"]["ctas_per_sm"],
+                       "limited_by": cost["occupancy"]["limited_by"], "regs": cost["resources"]["regs_per_thread"],
+                       "smem": cost["resources"]["smem_bytes_per_cta"], "flags": cost["flags"]}
+        failed = [k for k, v in (r.get("tests") or {}).items() if not v.startswith("pass")]
         info = {"correct": r["correct"], "stage": r["stage"], "detail": r.get("detail"),
                 "kernel_cycles": r.get("kernel_cycles"), "approximate": r.get("approximate", []),
-                "bottleneck": r.get("cost", {}).get("bottleneck"), "beyond_star": self.score() > 1 + 1e-9}
+                "failed_tests": failed, "profile": profile, "bottleneck": cost.get("bottleneck"),
+                "physics_flag": bool((r.get("physics") or {}).get("physics_flag")),
+                "beyond_star": self.score() > 1 + 1e-9}
         self.history.append({"reward": reward, **info})
         return self._obs(), reward, len(self.history) >= self.budget, info
 

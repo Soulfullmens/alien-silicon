@@ -87,7 +87,7 @@ def softmax_naive(X: GMEM[f16, ("rows", "cols")], Y: GMEM[f16, ("rows", "cols")]
 
 The primitives are deliberately generic. There is no `fast_exp` and no `flash_attention`, so any trick the AI uses, it has to build itself.
 
-Other commands: `aliensilicon chips generate --n 40` makes alien chips, `aliensilicon profile` shows where the cycles go (per unit, occupancy, registers), `aliensilicon chips list` shows the chip profiles, `aliensilicon tasks` lists the workloads, and `aliensilicon mutate` prints the judge mutation score.
+Run an LLM agent on familiar and fresh alien chips, free with OpenRouter's free models or a local Ollama/vLLM: `aliensilicon bench run --model <model> ...` (see [`agent/README.md`](agent/README.md)). Other commands: `aliensilicon chips generate --n 40` makes alien chips, `aliensilicon profile` shows where the cycles go (per unit, occupancy, registers), `aliensilicon chips list` shows the chip profiles, `aliensilicon tasks` lists the workloads, and `aliensilicon mutate` prints the judge mutation score.
 
 ## Break the judge
 
@@ -126,7 +126,8 @@ L0 Hardware   chip JSON schema · profiles · alien chip generator              
 | RL environment: exact progress reward, exact-regret curriculum, sealed seasons | `aliensilicon/bench/` |
 | Triton backend for real GPUs; SMEM model checked against the Triton compiler | `backends/triton/` |
 | Chip profiles for A100, L4 and H100 from vendor specs; generator realism bounds from 6 cited accelerators | `aliensilicon/chips/` |
-| 267 tests, CI on Python 3.11 and 3.12 | `tests/` |
+| LLM agent runner: any OpenAI-compatible endpoint, §18 session protocol, no-hints prompt, budget guard, transcripts | `agent/` |
+| 290 tests, CI on Python 3.11 and 3.12 | `tests/` |
 
 Next: the cycle-level list scheduler with bank conflicts, latency and async pipelining (cost model v2, Weeks 4–5). Then hand-written FlashAttention-style kernels to validate the simulator (Gate 1), and calibration on a real T4 (Gate 2). The full plan is in [`docs/master_plan.md`](docs/master_plan.md); where we fit in the field and what we build next is in [`docs/strategy.md`](docs/strategy.md).
 

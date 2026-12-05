@@ -20,7 +20,7 @@ dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.5"]
 gpu = ["triton>=3.4", "torch>=2.4"]  # real-hardware backend (backends/triton)
 
 [tool.setuptools.packages.find]
-include = ["aliensilicon*", "judge*", "backends*", "analysis*"]
+include = ["aliensilicon*", "judge*", "backends*", "analysis*", "agent*"]
 
 [tool.setuptools.package-data]
 "aliensilicon.chips" = ["schema.json", "profiles/*.json"]
