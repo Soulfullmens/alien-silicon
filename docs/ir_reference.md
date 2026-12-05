@@ -15,7 +15,7 @@ The spec is §8 and I-5 of `master_plan.md`. This page records what the code in 
 | # | DSL | IR `kind` | `unit` | TileLang (I-5) |
 |---|---|---|---|---|
 | 1 | `alloc(space, shape, dtype, init=, pad=, swizzle=, stride=)` | `alloc` | none | `T.alloc_shared` / `T.alloc_fragment` / `T.alloc_local`; `init` → `T.clear` / `T.fill` |
-| 2 | `load(src, dst)`, `store(src, dst)` | `load`, `store` | GMEM / TMEM / SMEM | `T.copy` |
+| 2 | `load(src, dst, clip=, fill=)`, `store(src, dst, clip=)` | `load`, `store` | GMEM / TMEM / SMEM | `T.copy` (bounds-checked when clipped); Triton masked `tl.load(other=fill)` / `tl.store` |
 | 3 | `async_copy(src, dst, group)`, `wait(group)` | `async_copy`, `wait` | COPY, control | `T.Pipelined(..., num_stages=k)` |
 | 4 | `mma(a, b, acc, transpose_b=False)` (acc += a @ b or a @ bᵀ) | `mma` | MMA | `T.gemm(..., transpose_B=)` |
 | 5 | `add sub mul fma max min neg abs` | same | FMA | expressions in `T.Parallel` |
@@ -48,6 +48,7 @@ The spec is §8 and I-5 of `master_plan.md`. This page records what the code in 
 - `mufu` is exact unless `mufu_ulp_error` is set. Then it adds seeded uniform error of up to that many ulps.
 - Integer ops wrap. `shl` and `shr` clamp the shift amount to the type width, as in PTX. Float→int `convert` truncates toward zero, saturates, and maps NaN to 0. Int→int narrowing wraps.
 - Any out-of-bounds index or slice raises `InterpError`. `gather_load` clamps its indices instead (group 15).
+- `load(..., clip=True, fill=x)` lets the **GMEM source** view run past the tensor's end (a stop past the edge, or an index past the last row): those elements read as `x` (default 0). `store(..., clip=True)` lets the **GMEM destination** view run past the end: those elements are dropped. Starts must still be ≥ 0, only the GMEM side may be clipped, and only the in-range part counts for cross-CTA race checks. The Z3 proof drops the upper-bound obligation on the clipped side only; extents must still match. Tiles that overhang the edge use ceiling-divided grid symbols (`tasks.cdiv`).
 - `reduce(sum)` uses NumPy pairwise order in the tile dtype. This may need to match the chip's tree order later.
 - `barrier`, `wait` and `async_copy` run immediately. Race and hazard modelling is the cost model's job.
 

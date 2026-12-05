@@ -117,6 +117,10 @@ def _walk(k: Kernel, block: Block, env: dict[int, Any]) -> None:
                 ir.async_copy(src, dst, a["group"])
             else:
                 layout = {key: a.get(key) for key in ("pad", "swizzle", "stride")}
+                if a.get("clip"):
+                    layout["clip"] = True
+                    if kind == "load":
+                        layout["fill"] = a["fill"]
                 getattr(ir, kind)(src, dst, **layout)
         elif kind == "wait":
             ir.wait(a["group"])

@@ -307,16 +307,22 @@ class _CTA:
         width = WIDTH[self.k.values[s_vid].dtype]
         s_space, d_space = self.k.values[s_vid].space, self.k.values[d_vid].space
         for vid, space, reg, write in ((s_vid, s_space, s_reg, False), (d_vid, d_space, d_reg, True)):
+            # A clipped GMEM side moves only its in-range part (region() clamps to the edge); the other side
+            # is still written/read in full.
+            side_n = math.prod(reg[1]) if reg and op.attrs.get("clip") else n
             if space == "GMEM":
-                self.gmem(vid, reg, n, write)
+                self.gmem(vid, reg, side_n, write)
             elif space == "SMEM":
-                self.work["SMEM_W" if write else "SMEM_R"] += n * width
+                self.work["SMEM_W" if write else "SMEM_R"] += self._full(vid, reg, n) * width
             elif space == "TMEM":
-                self.work["TMEM"] += n * width
+                self.work["TMEM"] += self._full(vid, reg, n) * width
         if s_space == d_space == "RMEM":
             self.work["FMA_F32"] += self.lane_ops(n)
 
     op_load = op_store = op_async_copy = _move
+
+    def _full(self, vid: int, reg: Any, n: int) -> int:
+        return math.prod(reg[1]) if reg else n
 
     def op_gather_load(self, op: Op) -> None:
         dst = op.outputs[0]

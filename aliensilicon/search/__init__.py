@@ -13,10 +13,11 @@ from aliensilicon.cost import CostError, estimate
 from aliensilicon.ir import Kernel
 
 GEMM_TILES = tuple(itertools.product((32, 64, 128), (32, 64, 128), (16, 32, 64)))  # (BM, BN, BK)
-# Tiles that divide every valid W1 shape (M, N multiples of 64, K of 32); the IR has no masked load yet.
-W1_TILES = tuple(itertools.product((32, 64), (32, 64), (16, 32)))
-W1_SYMBOLS = {("M", 64): "m_tiles", ("M", 32): "m_tiles32", ("N", 64): "n_tiles", ("N", 32): "n_tiles32",
-              ("K", 32): "k_tiles", ("K", 16): "k_tiles16"}
+# Every tiling is legal for W1: tiles that overhang the matrix edge use clipped loads/stores.
+W1_TILES = GEMM_TILES
+W1_SYMBOLS = {("M", 64): "m_tiles", ("M", 32): "m_tiles32", ("M", 128): "m_tiles128",
+              ("N", 64): "n_tiles", ("N", 32): "n_tiles32", ("N", 128): "n_tiles128",
+              ("K", 32): "k_tiles", ("K", 16): "k_tiles16", ("K", 64): "k_tiles64"}
 
 _TEMPLATE = """from aliensilicon.ir import (GMEM, RMEM, SMEM, alloc, barrier, convert, f16, f32, iadd, imul, kernel,
                              load, mma, program_id, serial, store)
@@ -34,12 +35,12 @@ def gemm_{bm}x{bn}x{bk}(A: GMEM[f16, ("M", "K")], B: GMEM[f16, ("K", "N")], C: G
     for k in serial("{ks}"):
         k0 = imul(k, {bk})
         k1 = iadd(k0, {bk})
-        load(A[r0:r1, k0:k1], a)
-        load(B[k0:k1, c0:c1], b)
+        load(A[r0:r1, k0:k1], a, clip=True)  # overhang reads 0, so it adds nothing to the product
+        load(B[k0:k1, c0:c1], b, clip=True)
         barrier()
         mma(a, b, acc)
         barrier()
-    store(convert(acc, f16), C[r0:r1, c0:c1])
+    store(convert(acc, f16), C[r0:r1, c0:c1], clip=True)
 """
 
 

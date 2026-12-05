@@ -142,8 +142,10 @@ class _Prover:
     def access(self, op: Any, path: list[Any]) -> None:
         src, dst = self.k.values[int(op.inputs[0][1:])], self.k.values[op.outputs[0]]
         extents = []
+        clip_side = ({"load": "src", "store": "dst"}.get(op.kind)) if op.attrs.get("clip") else None
         for side, v, idx in (("src", src, op.attrs.get("src_index")), ("dst", dst, op.attrs.get("dst_index"))):
             ext = []
+            clipped = side == clip_side  # a clipped GMEM view may run past the end, never before the start
             items = idx if idx is not None else [{"slice": [None, None]}] * len(v.shape)
             for axis, (item, d) in enumerate(zip(items, v.shape, strict=True)):
                 size = self.dim(d)
@@ -152,11 +154,13 @@ class _Prover:
                     lo, hi = item["slice"]
                     lo = z3.IntVal(0) if lo is None else self.val(lo)
                     hi = size if hi is None else self.val(hi)
-                    self.oblige(f"{where}: slice in bounds", z3.And(0 <= lo, lo <= hi, hi <= size), path)
+                    upper = z3.BoolVal(True) if clipped else hi <= size
+                    self.oblige(f"{where}: slice in bounds", z3.And(0 <= lo, lo <= hi, upper), path)
                     ext.append(hi - lo)
                 else:
                     i = self.val(item)
-                    self.oblige(f"{where}: index in bounds", z3.And(0 <= i, i < size), path)
+                    upper = z3.BoolVal(True) if clipped else i < size
+                    self.oblige(f"{where}: index in bounds", z3.And(0 <= i, upper), path)
             extents.append(ext)
         s_ext, d_ext = extents
         if len(s_ext) != len(d_ext):

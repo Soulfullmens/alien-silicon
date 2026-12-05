@@ -285,7 +285,35 @@ class _CTA:
         else:
             self.set(vid, garbage(shape, v.dtype, self.garbage_rng))
 
+    def clipped(self, arr: np.ndarray, idx: list[Any] | None) -> tuple[tuple[Any, ...], tuple[Any, ...],
+                                                                         tuple[int, ...], tuple[int, ...]]:
+        """A GMEM view that may run past the array's edge. Returns (index of the in-range part in `arr`,
+        index of that part inside the requested region, requested shape with every axis kept, requested
+        shape with integer-indexed axes dropped). Starts must be >= 0 and stops >= starts."""
+        inner, within, keep, drop = [], [], [], []
+        items = idx if idx is not None else [{"slice": [None, None]}] * arr.ndim
+        for item, size in zip(items, arr.shape, strict=True):
+            if isinstance(item, dict):
+                start, stop = item["slice"]
+                start = 0 if start is None else self.scalar(start)
+                stop = size if stop is None else self.scalar(stop)
+                if not 0 <= start <= stop:
+                    raise InterpError(f"clipped slice [{start}:{stop}] must have 0 <= start <= stop")
+                drop.append(stop - start)
+            else:
+                start = self.scalar(item)
+                if start < 0:
+                    raise InterpError(f"clipped index {start} must be >= 0")
+                stop = start + 1
+            lo, hi = min(start, size), min(stop, size)
+            inner.append(slice(lo, hi))
+            within.append(slice(0, hi - lo))
+            keep.append(stop - start)
+        return tuple(inner), tuple(within), tuple(keep), tuple(drop)
+
     def _move(self, op: Op) -> None:
+        if op.attrs.get("clip"):
+            return self._move_clipped(op)
         s_vid, d_vid = int(op.inputs[0][1:]), op.outputs[0]
         src, dst = self.env[s_vid], self.env[d_vid]
         s_idx, d_idx = self.index(src, op.attrs.get("src_index")), self.index(dst, op.attrs.get("dst_index"))
@@ -299,6 +327,31 @@ class _CTA:
         dst[d_idx] = data  # in place: GMEM writes are visible to later CTAs
 
     op_load = op_store = op_async_copy = _move
+
+    def _move_clipped(self, op: Op) -> None:
+        """load(clip=True): out-of-range source elements read as `fill`. store(clip=True): out-of-range
+        destination elements are dropped. Only the in-range part counts for GMEM ownership (races)."""
+        s_vid, d_vid = int(op.inputs[0][1:]), op.outputs[0]
+        src, dst = self.env[s_vid], self.env[d_vid]
+        if op.kind == "load":
+            inner, within, keep, drop = self.clipped(src, op.attrs.get("src_index"))
+            d_idx = self.index(dst, op.attrs.get("dst_index"))
+            if tuple(drop) != np.shape(dst[d_idx]):
+                raise InterpError(f"load: moving shape {tuple(drop)} into {np.shape(dst[d_idx])}")
+            buf = np.full(keep, op.attrs["fill"], dtype=src.dtype)
+            buf[within] = src[inner]
+            self.own(s_vid, inner, write=False)
+            self.touch(d_vid, d_idx, write=True)
+            dst[d_idx] = buf.reshape(drop)
+        else:
+            s_idx = self.index(src, op.attrs.get("src_index"))
+            inner, within, keep, drop = self.clipped(dst, op.attrs.get("dst_index"))
+            if np.shape(src[s_idx]) != tuple(drop):
+                raise InterpError(f"store: moving shape {np.shape(src[s_idx])} into {tuple(drop)}")
+            self.touch(s_vid, s_idx, write=False)
+            self.own(d_vid, inner, write=True)
+            dst[inner] = np.asarray(src[s_idx]).reshape(keep)[within]
+        return None
 
     def op_wait(self, op: Op) -> None:
         # Copies already happened; wait() makes them visible, still only after a barrier for other threads.

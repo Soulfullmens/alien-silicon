@@ -112,6 +112,11 @@ def div(a: Any, b: int) -> Any:
     return a // b if isinstance(a, int) else a / b
 
 
+def cdiv(a: Any, b: int) -> Any:
+    """Ceiling division, for tiles that overhang the edge (with clipped loads and stores)."""
+    return div(a + b - 1, b)
+
+
 def _softmax(x: np.ndarray) -> np.ndarray:
     e = np.exp(x - x.max(axis=-1, keepdims=True))
     return e / e.sum(axis=-1, keepdims=True)
@@ -126,11 +131,14 @@ TASKS = {
     "w1": Task(
         "w1", "C = A @ B. A: (M,K) f16, B: (K,N) f16, C: (M,N) f16, f32 accumulation. "
               "M, N multiples of 64 and K a multiple of 32. Grid symbols: m_tiles = M/64, n_tiles = N/64, "
-              "k_tiles = K/32, m_tiles32 = M/32, n_tiles32 = N/32, k_tiles16 = K/16.",
+              "k_tiles = K/32, m_tiles32 = M/32, n_tiles32 = N/32, k_tiles16 = K/16, and rounded up for tiles "
+              "that overhang the edge (use load/store clip=True): m_tiles128 = ceil(M/128), "
+              "n_tiles128 = ceil(N/128), k_tiles64 = ceil(K/64).",
         {"A": ("M", "K"), "B": ("K", "N")}, {"C": ("M", "N")},
         ({"M": 128, "N": 128, "K": 128}, {"M": 64, "N": 192, "K": 96}, {"M": 192, "N": 64, "K": 32}),
         lambda s: {"m_tiles": div(s["M"], 64), "n_tiles": div(s["N"], 64), "k_tiles": div(s["K"], 32),
-                   "m_tiles32": div(s["M"], 32), "n_tiles32": div(s["N"], 32), "k_tiles16": div(s["K"], 16)},
+                   "m_tiles32": div(s["M"], 32), "n_tiles32": div(s["N"], 32), "k_tiles16": div(s["K"], 16),
+                   "m_tiles128": cdiv(s["M"], 128), "n_tiles128": cdiv(s["N"], 128), "k_tiles64": cdiv(s["K"], 64)},
         lambda s: [s["M"] % 64 == 0, s["N"] % 64 == 0, s["K"] % 32 == 0],
         lambda A, B: {"C": A @ B}, "gemm_naive", large=10.0, timing_shape={"M": 768, "N": 768, "K": 512}),
     "w2": Task(

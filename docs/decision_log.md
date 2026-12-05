@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-05 · Clipped load/store (IR group 2)
+
+1. **`load(src, dst, clip=True, fill=0.0)` and `store(src, dst, clip=True)`.** Only the GMEM side may be clipped; starts must be ≥ 0; out-of-range elements read as `fill` or are dropped. Maps to TileLang's bounds-checked `T.copy` and Triton's masked `tl.load(other=)` / `tl.store`. The attributes appear only when used, so existing kernels and their IR hashes are unchanged.
+2. **Judge:** the IR replay passes `clip`/`fill`; the Z3 proof drops only the upper-bound obligation on the clipped side (start ≥ 0 and matching extents are still proven); cross-CTA ownership counts only the in-range part; the cost model charges in-range GMEM bytes but the full padded compute.
+3. **W1 gains ceiling-divided grid symbols** (`m_tiles128`, `n_tiles128`, `k_tiles64`, via `tasks.cdiv`), so all 27 tilings in the search family are legal W1 kernels. Judge mutation score unchanged: 105/105.
+
 ## 2026-12-03 · Evaluation design revised after reading the literature
 
 1. **Sealed seasons replaced by fresh chips per submission** (`bench.evaluation_chips`). Reuse of a test set, not its secrecy, is what leaks (Dwork et al. 2015; Blum & Hardt 2015). The season secret is still committed by hash and revealed afterwards for audit (`bench.commit`).

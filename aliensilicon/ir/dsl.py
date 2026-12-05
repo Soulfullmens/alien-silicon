@@ -193,12 +193,33 @@ def _move(kind: str, src: Tile | View, dst: Tile | View, unit: str | None, attrs
     _b().emit(kind, [s.ref], [d], unit or _mem_unit(s.value.space, d.value.space), attrs)
 
 
-def load(src: Tile | View, dst: Tile | View, *, pad: Any = None, swizzle: Any = None, stride: Any = None) -> None:
-    _move("load", src, dst, None, _layout(pad, swizzle, stride))
+def load(src: Tile | View, dst: Tile | View, *, clip: bool = False, fill: float = 0.0, pad: Any = None,
+         swizzle: Any = None, stride: Any = None) -> None:
+    """Copy src into dst. With clip=True, the GMEM source view may run past the tensor's edge (stops past
+    the end, indices past the last row): out-of-range elements of dst get `fill`. Starts must still be >= 0.
+    Maps to TileLang's bounds-checked T.copy and to a masked tl.load(other=fill)."""
+    attrs = _layout(pad, swizzle, stride)
+    if clip:
+        _clip_side(src, "load", "source")
+        attrs.update(clip=True, fill=_operand(float(fill)))
+    _move("load", src, dst, None, attrs)
 
 
-def store(src: Tile | View, dst: Tile | View, *, pad: Any = None, swizzle: Any = None, stride: Any = None) -> None:
-    _move("store", src, dst, None, _layout(pad, swizzle, stride))
+def store(src: Tile | View, dst: Tile | View, *, clip: bool = False, pad: Any = None, swizzle: Any = None,
+          stride: Any = None) -> None:
+    """Copy src into dst. With clip=True, the GMEM destination view may run past the tensor's edge:
+    out-of-range elements are dropped (a masked tl.store)."""
+    attrs = _layout(pad, swizzle, stride)
+    if clip:
+        _clip_side(dst, "store", "destination")
+        attrs["clip"] = True
+    _move("store", src, dst, None, attrs)
+
+
+def _clip_side(x: Tile | View, kind: str, side: str) -> None:
+    t, _ = _ref(x)
+    if t.value.space != "GMEM":
+        raise DSLError(f"{kind}(clip=True): the {side} must be a GMEM tensor; only GMEM edges are clipped")
 
 
 def async_copy(src: Tile | View, dst: Tile | View, group: int = 0) -> None:
