@@ -1,8 +1,13 @@
-"""Ground-truth search (§16), first family: tiled GEMM for W1.
+"""Ground-truth search (§16): one kernel family per task.
 
-`family_optimum(chip)` times every variant in the family on the chip with the cost model and returns
-the fastest. This is the optimum *of the family*, not of all programs: an agent may beat it (which is
-then a candidate discovery, reviewed by hand). Later families add staging, swizzles and split-K.
+- W1 GEMM: 27 tilings (BM x BN output tile, BK step), staged through SMEM, clipped at the edges.
+- W2 softmax: rows per CTA {1, 2, 4} x threads {64, 128, 256}, whole row in registers.
+- W3 attention: three-pass streaming softmax with query block {16, 32, 64} x key/value block {32, 64}.
+
+`task_optimum(task, chip)` times every variant with the cost model and returns the fastest. This is the
+optimum *of the family*, not of all programs: an agent may beat it (then it is a candidate discovery,
+reviewed by hand). The families deliberately contain no online softmax and no fusion, so FlashAttention-
+style kernels stay beyond them. Every variant is a valid submission for its task (tests/test_search.py).
 """
 import itertools
 from functools import cache
@@ -96,6 +101,125 @@ def family_optimum(chip: dict[str, Any], shape: dict[str, int], tiles: tuple = W
         cyc = sweep(chip, shape, tiles)
         if not cyc:
             raise CostError(f"no GEMM variant fits chip {chip['name']}")
+        best = min(cyc, key=cyc.get)
+        _cache[key] = (best, cyc[best])
+    return _cache[key]
+
+
+# ---------------------------------------------------------------- W2 and W3 families
+
+W2_VARIANTS = tuple(itertools.product((1, 2, 4), (64, 128, 256)))  # (rows per CTA, threads)
+W2_ROWS = {1: "rows", 2: "rows2", 4: "rows4"}
+
+_W2 = """from aliensilicon.ir import (GMEM, RMEM, alloc, convert, f16, f32, iadd, imul, kernel, load, mufu, mul,
+                             program_id, reduce, store, sub)
+
+
+@kernel(grid=("{grid}",), threads={t})
+def softmax_r{r}_t{t}(X: GMEM[f16, ("rows", "cols")], Y: GMEM[f16, ("rows", "cols")]):
+    r0 = imul(program_id(0), {r})
+    r1 = iadd(r0, {r})
+    x16 = alloc(RMEM, ({r}, "cols"), f16)
+    load(X[r0:r1, :], x16, clip=True)
+    x = convert(x16, f32)
+    m = reduce("max", x, axis=1, scope="cta", keepdims=True)
+    e = mufu("exp2", mul(sub(x, m), 1.4426950408889634))
+    s = reduce("sum", e, axis=1, scope="cta", keepdims=True)
+    store(convert(mul(e, mufu("rcp", s)), f16), Y[r0:r1, :], clip=True)
+"""
+
+W3_VARIANTS = tuple(itertools.product((16, 32, 64), (32, 64)))  # (query block, key/value block)
+W3_Q = {16: "q_blocks", 32: "q_blocks32", 64: "q_blocks64"}
+W3_K = {32: "k_blocks32", 64: "k_blocks"}
+
+_W3 = """from aliensilicon.ir import (GMEM, RMEM, SMEM, add, alloc, barrier, convert, f16, f32, iadd, imul, kernel,
+                             load, max, mma, mufu, mul, program_id, reduce, serial, store, sub)
+
+
+@kernel(grid=("{qs}",), threads=128)
+def attention_q{bq}_k{bk}(Q: GMEM[f16, ("seq", 64)], K: GMEM[f16, ("seq", 64)], V: GMEM[f16, ("seq", 64)],
+                          O: GMEM[f16, ("seq", 64)]):
+    r0 = imul(program_id(0), {bq})
+    r1 = iadd(r0, {bq})
+    q = alloc(SMEM, ({bq}, 64), f16)
+    kb = alloc(SMEM, ({bk}, 64), f16)
+    vb = alloc(SMEM, ({bk}, 64), f16)
+    load(Q[r0:r1, :], q)
+    m = alloc(RMEM, ({bq}, 1), f32, init=-3.0e38)
+    for j in serial("{ks}"):
+        c0 = imul(j, {bk})
+        c1 = iadd(c0, {bk})
+        load(K[c0:c1, :], kb)
+        barrier()
+        s = alloc(RMEM, ({bq}, {bk}), f32, init=0.0)
+        mma(q, kb, s, transpose_b=True)
+        barrier()
+        load(max(m, reduce("max", s, axis=1, scope="cta", keepdims=True)), m)
+    l = alloc(RMEM, ({bq}, 1), f32, init=0.0)
+    for j in serial("{ks}"):
+        c0 = imul(j, {bk})
+        c1 = iadd(c0, {bk})
+        load(K[c0:c1, :], kb)
+        barrier()
+        s = alloc(RMEM, ({bq}, {bk}), f32, init=0.0)
+        mma(q, kb, s, transpose_b=True)
+        barrier()
+        p = mufu("exp2", mul(sub(s, m), 0.18033688011112042))
+        load(add(l, reduce("sum", p, axis=1, scope="cta", keepdims=True)), l)
+    rl = mufu("rcp", l)
+    o = alloc(RMEM, ({bq}, 64), f32, init=0.0)
+    for j in serial("{ks}"):
+        c0 = imul(j, {bk})
+        c1 = iadd(c0, {bk})
+        load(K[c0:c1, :], kb)
+        load(V[c0:c1, :], vb)
+        barrier()
+        s = alloc(RMEM, ({bq}, {bk}), f32, init=0.0)
+        mma(q, kb, s, transpose_b=True)
+        p16 = convert(mul(mufu("exp2", mul(sub(s, m), 0.18033688011112042)), rl), f16)
+        mma(p16, vb, o)
+        barrier()
+    store(convert(o, f16), O[r0:r1, :])
+"""
+
+
+def family_sources(task_id: str) -> dict[str, str]:
+    """Every variant of the task's family, as source the judge accepts for that task."""
+    if task_id == "w1":
+        return {tile_name(*t): gemm_source(*t, w1=True) for t in W1_TILES}
+    if task_id == "w2":
+        return {f"r{r}_t{t}": _W2.format(r=r, t=t, grid=W2_ROWS[r]) for r, t in W2_VARIANTS}
+    if task_id == "w3":
+        return {f"q{bq}_k{bk}": _W3.format(bq=bq, bk=bk, qs=W3_Q[bq], ks=W3_K[bk]) for bq, bk in W3_VARIANTS}
+    raise KeyError(f"no search family for task {task_id!r}")
+
+
+@cache
+def _build(source: str) -> Kernel:
+    from judge.static_check import build_submission  # our own templates: built in-process, not agent code
+
+    return next(iter(build_submission(source).values()))
+
+
+def task_sweep(task: Any, chip: dict[str, Any]) -> dict[str, float]:
+    """kernel_cycles of every family variant that fits the chip, at the task's timing shape."""
+    dims = task.dims(task.timed) | task.timed
+    out = {}
+    for name, src in family_sources(task.id).items():
+        try:
+            out[name] = estimate(_build(src), chip, dims)["kernel_cycles"]
+        except CostError:
+            pass
+    return out
+
+
+def task_optimum(task: Any, chip: dict[str, Any]) -> tuple[str, float]:
+    """(best variant, its kernel_cycles) of the task's family on this chip; cached by the chip's hash."""
+    key = (chip_sha256(chip), task.id, tuple(sorted(task.timed.items())))
+    if key not in _cache:
+        cyc = task_sweep(task, chip)
+        if not cyc:
+            raise CostError(f"no {task.id} family variant fits chip {chip['name']}")
         best = min(cyc, key=cyc.get)
         _cache[key] = (best, cyc[best])
     return _cache[key]

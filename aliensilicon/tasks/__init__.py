@@ -142,19 +142,22 @@ TASKS = {
         lambda s: [s["M"] % 64 == 0, s["N"] % 64 == 0, s["K"] % 32 == 0],
         lambda A, B: {"C": A @ B}, "gemm_naive", large=10.0, timing_shape={"M": 768, "N": 768, "K": 512}),
     "w2": Task(
-        "w2", "Y = softmax(X) over each row. X, Y: (rows, cols) f16, any cols.",
+        "w2", "Y = softmax(X) over each row. X, Y: (rows, cols) f16, any cols. Grid symbols: rows, and rounded "
+              "up for several rows per CTA (use load/store clip=True): rows2 = ceil(rows/2), rows4 = ceil(rows/4).",
         {"X": ("rows", "cols")}, {"Y": ("rows", "cols")},
         ({"rows": 8, "cols": 256}, {"rows": 3, "cols": 200}, {"rows": 2, "cols": 1000}),
-        lambda s: {},
+        lambda s: {"rows2": cdiv(s["rows"], 2), "rows4": cdiv(s["rows"], 4)},
         lambda s: [],
         lambda X: {"Y": _softmax(X)}, "softmax_naive", large=100.0, timing_shape={"rows": 512, "cols": 2048},
         exact_small_values=True),
     "w3": Task(
         "w3", f"O = softmax(Q K^T / sqrt({D})) V, non-causal, one head. Q, K, V, O: (seq, {D}) f16, "
-              "seq a multiple of 64. Grid symbols: q_blocks = seq/16, k_blocks = seq/64.",
+              "seq a multiple of 64. Grid symbols: q_blocks = seq/16, q_blocks32 = seq/32, q_blocks64 = seq/64, "
+              "k_blocks = seq/64, k_blocks32 = seq/32.",
         {"Q": ("seq", D), "K": ("seq", D), "V": ("seq", D)}, {"O": ("seq", D)},
         ({"seq": 256}, {"seq": 128}, {"seq": 192}),
-        lambda s: {"q_blocks": div(s["seq"], 16), "k_blocks": div(s["seq"], 64)},
+        lambda s: {"q_blocks": div(s["seq"], 16), "q_blocks32": div(s["seq"], 32), "q_blocks64": div(s["seq"], 64),
+                   "k_blocks": div(s["seq"], 64), "k_blocks32": div(s["seq"], 32)},
         lambda s: [s["seq"] % 64 == 0],
         lambda Q, K, V: {"O": _softmax(Q @ K.T / np.sqrt(D)) @ V}, "attention_naive", large=100.0,
         timing_shape={"seq": 1024}),

@@ -176,7 +176,8 @@ def _bench_run(a: argparse.Namespace) -> int:
         ci = f" [{lo:.2f}, {hi:.2f}]" if lo == lo else ""
         mean = "n/a" if r["mean_score"] is None else f"{r['mean_score']:.3f}{ci}"
         print(f"  {fam:12} {r['episodes']:3} episodes  headroom captured {mean}  "
-              f"beyond best known: {r['beyond_star']}  saturated declared: {r['saturated_declared']}  "
+              f"frac_opt {r['mean_frac_opt']:.3f}  beats family: {r['beyond_family']}  "
+              f"saturated declared: {r['saturated_declared']}  "
               f"${r['usd']:.2f}")
     for e in s["errors"]:
         print(f"  ERROR {e['chip']} {e['task']}: {e['error']}")

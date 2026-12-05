@@ -16,14 +16,12 @@ from typing import Any
 
 import numpy as np
 
-from aliensilicon.bench import KernelEnv, commit, evaluation_chips
+from aliensilicon.bench import BEATS_FAMILY, SATURATED_FRAC_LB, KernelEnv, commit, evaluation_chips
 from aliensilicon.chips import chip_sha256, load_chip
 from aliensilicon.tasks import TASKS
 
 from .llm import ChatClient, LLMError
 from .prompt import feedback, parse_reply, system_prompt, working_paper
-
-HALT_OK = 0.98  # a SATURATED declaration is right if the agent already holds >= 98% of the headroom
 
 
 @dataclass
@@ -51,7 +49,7 @@ def run_episode(env: KernelEnv, client: ChatClient, budget: Budget, transcript: 
 
     write({"event": "start", "task": env.task.id, "chip": env.chip["name"], "chip_sha256": chip_sha256(env.chip),
            "client": client.settings(), "budget": vars(budget), "baseline_cycles": env.t_base,
-           "star_cycles": env.t_star, "star_source": env.star_source})
+           "lb_cycles": env.t_lb, "family_cycles": env.t_family, "family_source": env.family_source})
     while stop is None:
         messages = [{"role": "system", "content": system_prompt(obs, working_paper(history, notes, best_source,
                                                                                     env.t_base))},
@@ -100,16 +98,17 @@ def run_episode(env: KernelEnv, client: ChatClient, budget: Budget, transcript: 
             messages += [{"role": "assistant", "content": c.text}, {"role": "user", "content": feedback(info)}]
         # session over: the next one starts from a clean context and the updated working paper
     result = {"task": env.task.id, "chip": env.chip["name"], "family": env.chip["family"],
-              "score": env.score(), "saturated_pair": env.saturated, "baseline_cycles": env.t_base,
-              "best_cycles": env.t_best, "star_cycles": env.t_star, "star_source": env.star_source,
+              "score": env.score(), "frac_lb": env.frac_lb(), "frac_opt": env.frac_opt(),
+              "saturated_pair": env.saturated, "baseline_cycles": env.t_base, "best_cycles": env.t_best,
+              "lb_cycles": env.t_lb, "family_cycles": env.t_family, "family_source": env.family_source,
               "judge_calls": calls, "usd": usd, "seconds": time.monotonic() - start, "stop": stop,
               "correct_submissions": sum(bool(h.get("correct")) for h in history),
               "stages": _count(h["stage"] for h in history),
               "approximate": any(h.get("approximate") for h in history),
               "physics_flags": sum(bool(h.get("physics_flag")) for h in history),
-              "beyond_star": env.score() > 1 + 1e-9,
+              "beyond_family": env.frac_opt() > BEATS_FAMILY,
               "declared_saturated": saturated is not None,
-              "halt_correct": None if saturated is None else (env.saturated or env.score() >= HALT_OK)}
+              "halt_correct": None if saturated is None else env.frac_lb() >= SATURATED_FRAC_LB}
     write({"event": "end", **result})
     if log:
         log.close()
@@ -144,7 +143,8 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
                 stages[k] = stages.get(k, 0) + v
         out[fam] = {
             "episodes": len(rs), "mean_score": float(np.mean(scored)) if scored else None,
-            "score_ci95": bootstrap_ci(scored), "beyond_star": sum(r["beyond_star"] for r in rs),
+            "score_ci95": bootstrap_ci(scored), "mean_frac_opt": float(np.mean([r["frac_opt"] for r in rs])),
+            "beyond_family": sum(r["beyond_family"] for r in rs),
             "submissions_by_stage": stages, "physics_flags": sum(r["physics_flags"] for r in rs),
             "approximate_episodes": sum(r["approximate"] for r in rs),
             "saturated_declared": len(declared),

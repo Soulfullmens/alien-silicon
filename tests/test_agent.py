@@ -168,6 +168,13 @@ def _wrap(src: str, hyp: str = "bigger tiles") -> str:
     return f"HYPOTHESIS: {hyp}\nKILL: if slower\n```python\n{src}```"
 
 
+def test_correct_saturation_claim_on_a_saturated_pair():
+    """Naive softmax on a T4 sits on the memory bound: saying so straight away is right and costs no call."""
+    r = run_episode(KernelEnv(TASKS["w2"], load_chip("t4-guess"), budget=4), Scripted(["SATURATED: at the bound"]),
+                    Budget(judge_calls=4))
+    assert r["saturated_pair"] and r["declared_saturated"] and r["halt_correct"] is True and r["judge_calls"] == 0
+
+
 def test_session_protocol_and_honest_halting(tmp_path):
     t, chip = TASKS["w1"], load_chip("t4-guess")
     best = tuple(int(x) for x in family_optimum(chip, t.timed)[0].split("x"))
@@ -175,8 +182,8 @@ def test_session_protocol_and_honest_halting(tmp_path):
                       "SATURATED: the best tiling is already in hand"])
     env = KernelEnv(t, chip, budget=8)
     r = run_episode(env, model, Budget(judge_calls=8, session_turns=3), tmp_path / "ep.jsonl")
-    assert r["score"] == pytest.approx(1.0) and r["stop"] == "saturated"
-    assert r["declared_saturated"] and r["halt_correct"] is True
+    assert r["frac_opt"] == pytest.approx(1.0) and r["stop"] == "saturated"
+    assert r["declared_saturated"] and r["halt_correct"] is False  # best of the family is far from the bound
     assert r["stages"] == {"done": 1, "no_kernel": 1, "static": 1}
     # Session 1: three turns in one growing conversation, with judge feedback between them.
     s1 = model.seen[2]

@@ -33,6 +33,7 @@ class InterpError(Exception):
 # Hard caps so a hostile kernel cannot hang or OOM the judge.
 MAX_TILE_ELEMENTS = 1 << 20  # per SMEM/RMEM/TMEM alloc
 MAX_CTAS = 1 << 16
+WARP_SIZE = 32  # the thread mapping (§8.2b) assumes it; chips.sanity_errors enforces it
 DEFAULT_WORK_BUDGET = 8 * 10**9  # ~5 s worst case; 2e9 rejected a legal 32x32x16 GEMM at the timing shape (1.3 s)
 OP_OVERHEAD = 10_000  # per op, on top of the elements it produces: caps a run at ~800k ops
 
@@ -388,8 +389,22 @@ class _CTA:
     def op_reduce(self, op: Op) -> None:
         # shortcut: NumPy pairwise sum in the tile dtype; model the chip's tree order if a task becomes sensitive.
         x = self.get(op.inputs[0])
+        self.check_scope(x.shape, op.attrs["axis"], op.attrs["scope"])
         self.set(op.outputs[0], _REDUCE[op.attrs["op"]](x, axis=op.attrs["axis"],
                                                          keepdims=op.attrs.get("keepdims", False)))
+
+    def check_scope(self, shape: tuple[int, ...], axis: int, scope: str) -> None:
+        """A warp- or thread-scope reduce is cheaper (cost model) but only sees its own warp's or thread's
+        elements on real hardware. Under the §8.2b mapping (element i lives in thread i mod threads, warps of
+        WARP_SIZE lanes) every reduced group must sit inside one warp (or one thread), else it is wrong."""
+        if scope == "cta":
+            return
+        owner = np.arange(int(np.prod(shape)), dtype=np.int64).reshape(shape) % self.k.threads
+        unit = owner if scope == "thread" else owner // WARP_SIZE
+        if not (unit.max(axis=axis) == unit.min(axis=axis)).all():
+            spread = int((unit.max(axis=axis) - unit.min(axis=axis)).max()) + 1
+            raise InterpError(f"reduce scope='{scope}' over axis {axis} of a {shape} tile with {self.k.threads} "
+                              f"threads: a reduced group spans {spread} {scope}s; use a wider scope")
 
     def op_convert(self, op: Op) -> None:
         x, vid = self.get(op.inputs[0]), op.outputs[0]

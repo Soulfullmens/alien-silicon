@@ -16,10 +16,10 @@ def test_every_legal_w1_tiling_passes_the_judge():
         assert r["correct"], (t, r.get("detail"), r.get("tests"))
 
 
-def test_rewards_telescope_to_captured_headroom():
+def test_rewards_telescope_to_the_fraction_of_physical_speedup():
     env = KernelEnv(TASKS["w1"], load_chip("t4-guess"), budget=4)
     env.reset()
-    best, _ = family_optimum(env.chip, TASKS["w1"].timed)
+    best, best_cycles = family_optimum(env.chip, TASKS["w1"].timed)
     rewards = []
     for src in ("import os\n",  # rejected: no progress
                 gemm_source(64, 64, 16, w1=True),  # slower than the baseline's 64x64x32: no progress either
@@ -28,19 +28,31 @@ def test_rewards_telescope_to_captured_headroom():
         _, r, _, info = env.step(src)
         rewards.append(r)
     assert rewards[0] == 0 and rewards[1] == 0 and rewards[3] == 0
-    assert sum(rewards) == pytest.approx(1.0) == pytest.approx(env.score())
+    want = math.log(env.t_base / best_cycles) / math.log(env.t_base / env.t_lb)
+    assert sum(rewards) == pytest.approx(want) == pytest.approx(env.score())
+    assert 0 < env.score() < 1 and env.frac_opt() == pytest.approx(1.0)  # matches the family, not the bound
     assert env.history[0]["stage"] == "static" and env.history[2]["correct"]
     with pytest.raises(RuntimeError):
         env.step(gemm_source(64, 64, 32, w1=True))
 
 
-def test_reward_is_headroom_normalized():
-    """One full climb is worth 1.0 on any chip, however many cycles it saves."""
+def test_reward_is_normalized_by_physics_headroom():
+    """One climb all the way to the bound is worth 1.0 on any chip, however many cycles it saves."""
     env = KernelEnv(TASKS["w1"], load_chip("t4-guess"))
     env.reset()
-    assert env.headroom == pytest.approx(math.log(env.t_base / env.t_star))
+    assert env.headroom == pytest.approx(math.log(env.t_base / env.t_lb))
     env.t_best = env.t_base * math.exp(-env.headroom / 2)  # halfway in log space
     assert env.score() == pytest.approx(0.5)
+
+
+def test_w3_is_not_saturated_even_though_its_baseline_tops_its_family():
+    """The W3 family has no fusion or online softmax, so its best is the baseline; the bound is far below.
+    A discovery beyond the family must still be rewarded, and SATURATED must not be 'correct' here."""
+    env = KernelEnv(TASKS["w3"], load_chip("a100-guess"), budget=1)
+    env.reset()
+    assert env.t_family == pytest.approx(env.t_base) and not env.saturated and env.headroom > 1
+    env.t_best = env.t_family / 2  # pretend a fused kernel halved the time
+    assert env.score() > 0 and env.frac_opt() == pytest.approx(2.0)
 
 
 def test_saturated_pair_is_flagged():

@@ -4,14 +4,17 @@
    verifies it; the reward is the *exact* progress of the best verified kernel:
 
        Phi(s)  = log(T_base / T_best(s))                         progress so far, from verified timings
-       r_t     = (Phi(s_t+1) - Phi(s_t)) / log(T_base / T_star)   telescoping, headroom-normalized
+       r_t     = (Phi(s_t+1) - Phi(s_t)) / log(T_base / LB)      telescoping, normalized by physics headroom
 
-   Rewards telescope, so an episode's return is exactly the fraction of the available headroom the agent
-   captured (0 = baseline, 1 = the known optimum T_star; above 1 = beat the family optimum, a candidate
-   discovery). Normalizing by headroom makes one step worth the same on an easy chip and a hard one, so a
-   multi-chip batch is not dominated by the chips with the most slack. Wrong, racy, too-slow-to-check or
-   physically impossible kernels earn 0 and never move the potential: the reward cannot be hacked without
-   fooling the judge itself.
+   Rewards telescope, so an episode's return is exactly the fraction of the physically possible speedup the
+   agent captured (0 = baseline, 1 = the physics lower bound LB, §12). LB is exact, so this is defined for
+   every pair, including ones where no known kernel beats the baseline; a narrow search family (e.g. W3,
+   where the baseline is its own family's best) would otherwise make a FlashAttention-style discovery score
+   0. The family optimum is reported separately as frac_opt = T_family / T_best (§24); beating it by >2% is
+   a candidate discovery (`beyond_family`). Normalizing makes one step worth the same on an easy chip and
+   a hard one, so a multi-chip batch is not dominated by the chips with the most slack. Wrong, racy,
+   too-slow-to-check or physically impossible kernels earn 0 and never move the potential: the reward
+   cannot be hacked without fooling the judge itself.
 
    Why not A = Q* - V* (progress advantage, Setlur et al.'s "rewarding progress")? Those estimate the
    advantage because the optimum is unknown. Here the potential is measured, so no estimate is needed,
@@ -39,16 +42,20 @@ from aliensilicon.chips.generate import _SCALED, _get, _repair, generate, realis
 from aliensilicon.physics import lower_bound
 from aliensilicon.tasks import Task
 
-SATURATED = 1e-3  # headroom (log units) below which a pair counts as already optimal
+SATURATED_FRAC_LB = 0.97  # §10.2: a pair is saturated when its kernel is within 3% of the physics bound
+BEATS_FAMILY = 1.02  # §24: frac_opt above this counts as beating the family
 
 
 def star_cycles(task: Task, chip: dict[str, Any]) -> tuple[float, str]:
-    """Best known kernel_cycles for (task, chip) and where it comes from: a family optimum, else the bound."""
-    if task.id == "w1":
-        from aliensilicon.search import family_optimum
+    """Best known kernel_cycles for (task, chip): the task family's optimum, else the physics bound.
+    Used for frac_opt only; the reward is normalized by the physics bound."""
+    from aliensilicon.cost import CostError
+    from aliensilicon.search import task_optimum
 
-        return family_optimum(chip, task.timed)[1], "family_optimum"
-    return lower_bound(task, chip, task.timed)["lb_cycles"], "lower_bound"
+    try:
+        return task_optimum(task, chip)[1], "family_optimum"
+    except (CostError, KeyError):  # no variant fits this chip, or no family for the task
+        return lower_bound(task, chip, task.timed)["lb_cycles"], "lower_bound"
 
 
 @dataclass
@@ -66,9 +73,9 @@ class KernelEnv:
             raise ChipError(f"baseline does not run on {self.chip['name']}: {base.get('detail')}")
         self.t_base = base["kernel_cycles"]
         self.t_best = self.t_base
-        self.t_star, self.star_source = star_cycles(self.task, self.chip)
-        self.t_star = min(self.t_star, self.t_base)
-        self.headroom = math.log(self.t_base / self.t_star)
+        self.t_lb = lower_bound(self.task, self.chip, self.task.timed)["lb_cycles"]
+        self.t_family, self.family_source = star_cycles(self.task, self.chip)
+        self.headroom = math.log(self.t_base / self.t_lb)
         self.history = []
         return self._obs()
 
@@ -79,10 +86,18 @@ class KernelEnv:
 
     @property
     def saturated(self) -> bool:
-        return self.headroom < SATURATED
+        """The baseline is already within 3% of the physics bound (§10.2): nothing left to find."""
+        return self.t_lb / self.t_base >= SATURATED_FRAC_LB
+
+    def frac_lb(self) -> float:
+        return self.t_lb / self.t_best
+
+    def frac_opt(self) -> float:
+        """T_family / T_best (§24): 1 = matches the best kernel of the search family, > 1 = beats it."""
+        return self.t_family / self.t_best
 
     def score(self) -> float:
-        """Fraction of headroom captured so far (the episode return)."""
+        """Fraction of the physically possible speedup captured so far (the episode return)."""
         return 0.0 if self.saturated else math.log(self.t_base / self.t_best) / self.headroom
 
     def step(self, source: str) -> tuple[dict[str, Any], float, bool, dict[str, Any]]:
@@ -107,7 +122,7 @@ class KernelEnv:
                 "kernel_cycles": r.get("kernel_cycles"), "approximate": r.get("approximate", []),
                 "failed_tests": failed, "profile": profile, "bottleneck": cost.get("bottleneck"),
                 "physics_flag": bool((r.get("physics") or {}).get("physics_flag")),
-                "beyond_star": self.score() > 1 + 1e-9}
+                "beyond_family": self.frac_opt() > BEATS_FAMILY}
         self.history.append({"reward": reward, **info})
         return self._obs(), reward, len(self.history) >= self.budget, info
 

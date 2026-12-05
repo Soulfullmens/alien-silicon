@@ -39,6 +39,7 @@ def sanity_errors(c: dict[str, Any]) -> list[str]:
             errs.append(msg)
 
     need(c["smem_per_cta_max_bytes"] <= c["smem_per_sm_bytes"], "smem_per_cta_max_bytes > smem_per_sm_bytes")
+    need(c["warp_size"] == 32, "warp_size must be 32 (the thread mapping and reduce-scope check assume it)")
     need(c["max_threads_per_cta"] <= c["max_threads_per_sm"], "max_threads_per_cta > max_threads_per_sm")
     need(c["max_threads_per_cta"] % c["warp_size"] == 0, "max_threads_per_cta is not a multiple of warp_size")
     need(c["max_regs_per_thread"] * c["warp_size"] <= c["regs_per_sm"], "one warp at max regs does not fit regs_per_sm")

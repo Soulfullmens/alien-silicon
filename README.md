@@ -127,7 +127,7 @@ L0 Hardware   chip JSON schema · profiles · alien chip generator              
 | Triton backend for real GPUs; SMEM model checked against the Triton compiler | `backends/triton/` |
 | Chip profiles for A100, L4 and H100 from vendor specs; generator realism bounds from 6 cited accelerators | `aliensilicon/chips/` |
 | LLM agent runner: any OpenAI-compatible endpoint, §18 session protocol, no-hints prompt, budget guard, transcripts | `agent/` |
-| 289 tests, CI on Python 3.11 and 3.12 | `tests/` |
+| 297 tests, CI on Python 3.11 and 3.12 | `tests/` |
 
 Next: the cycle-level list scheduler with bank conflicts, latency and async pipelining (cost model v2, Weeks 4–5). Then hand-written FlashAttention-style kernels to validate the simulator (Gate 1), and calibration on a real T4 (Gate 2). The full plan is in [`docs/master_plan.md`](docs/master_plan.md); where we fit in the field and what we build next is in [`docs/strategy.md`](docs/strategy.md).
 

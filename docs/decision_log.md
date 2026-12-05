@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-05 · Search families for W2/W3, scoring against the physics bound, reduce-scope hole
+
+1. **Judge hole closed (red team C6):** a kernel could claim a cheap `scope="warp"` reduce while reducing across several warps; the interpreter computed the full result and the cost model charged the cheap scope. Now, under the §8.2b mapping (element i in thread i mod threads, 32-lane warps), every reduced group must sit in one warp (`warp`) or one thread (`thread`), else `InterpError`. Chips must have `warp_size` 32.
+2. **Search families:** W2 softmax (rows per CTA {1,2,4} × threads {64,128,256}) and W3 attention (three-pass, query block {16,32,64} × key block {32,64}), all 15 passing the full judge with bounds proven. W2 gains `rows2`/`rows4` (ceiling) and W3 `q_blocks32`/`q_blocks64`/`k_blocks32` grid symbols.
+3. **Reward normalized by the physics bound, not the family optimum.** The W3 baseline is its own family's best on every chip tested, so family-normalized rewards made a FlashAttention-style discovery score 0 and marked W3 "saturated". Now: return = log(T_base/T_best) / log(T_base/LB); saturated pair and correct `SATURATED` = within 3% of LB (§10.2); the family optimum is reported as `frac_opt = T_family / T_best` with `beyond_family` above 1.02 (§24).
+4. **Rust: not now.** Profiling: judging one kernel takes 3.5 s, 98% of it Python per-op dispatch in the interpreter (the math is already NumPy/C). First lever: interpret all CTAs of a launch at once in NumPy. If RL at scale needs another 10–100×, move the interpreter and cost-model core to Rust behind the same Python API (PyO3), checked against the Python interpreter by differential tests. The user-facing language stays Python, like Triton and TileLang.
+
 ## 2026-12-05 · Agent runner (§18)
 
 1. **Any OpenAI-compatible endpoint**, standard library only, so free models (OpenRouter `:free`, Ollama, vLLM) run it at no cost. Claude or other paid APIs plug in the same way later.
