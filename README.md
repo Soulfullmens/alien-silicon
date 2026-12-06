@@ -51,7 +51,7 @@ This is the engine's core claim in miniature: from a chip description alone, it 
 ## Companion project: transformer-ladder
 
 [transformer-ladder](https://github.com/Soulfullmens/transformer-ladder) takes one transformer layer and optimizes it on
-real hardware at every level, from a single CPU core (63.4 s → 42.8 ms, 1,481×) through CUDA on a T4 to a
+real hardware at every level, from a single CPU core (48.6 s → 10.4 ms, 4,691×, using the CPU's AMX matrix engine) through CUDA on a T4 to a
 hand-written ring all-reduce across GPUs, with rooflines showing how close each version gets to the hardware limit.
 It is the measured, real-silicon counterpart to this simulator.
 
