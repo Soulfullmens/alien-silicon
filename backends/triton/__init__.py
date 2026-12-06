@@ -91,6 +91,33 @@ def measure_softmax(shape: dict[str, int], variants: list[tuple[int, int]]) -> d
     return out
 
 
+def ptxas_resources(bm: int, bn: int, bk: int, arch: int = 75, num_stages: int = 1) -> dict[str, int]:
+    """Registers and spill bytes per thread for one GEMM variant, from NVIDIA's ptxas (bundled with Triton,
+    no GPU needed). Feed to aliensilicon.cost.estimate(..., compiled=...)."""
+    import os
+    import re
+    import subprocess
+    import tempfile
+
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    sig = {"A": "*fp16", "B": "*fp16", "C": "*fp16", "M": "i32", "N": "i32", "K": "i32",
+           "BM": "constexpr", "BN": "constexpr", "BK": "constexpr"}
+    k = triton.compile(ASTSource(gemm_kernel, sig, constexprs={"BM": bm, "BN": bn, "BK": bk}),
+                       target=GPUTarget("cuda", arch, 32), options={"num_warps": NUM_WARPS, "num_stages": num_stages})
+    ptxas = os.path.join(os.path.dirname(triton.__file__), "backends", "nvidia", "bin", "ptxas")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "k.ptx")
+        with open(path, "w") as f:
+            f.write(k.asm["ptx"])
+        out = subprocess.run([ptxas, f"-arch=sm_{arch}", "-v", path, "-o", os.devnull], capture_output=True,
+                             text=True, check=True).stderr
+    regs = int(re.search(r"Used (\d+) registers", out).group(1))
+    spill = re.search(r"(\d+) bytes spill stores, (\d+) bytes spill loads", out)
+    return {"regs": regs, "spill_bytes": int(spill.group(1)) + int(spill.group(2))}
+
+
 def compile_report(bm: int, bn: int, bk: int, arch: int = 80, num_stages: int = 1) -> dict[str, Any]:
     """Compile one variant for an NVIDIA target with the real Triton toolchain; no GPU needed."""
     from triton.backends.compiler import GPUTarget

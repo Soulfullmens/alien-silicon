@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-06 · First real-hardware calibration (free Colab T4)
+
+1. **Data committed** (`analysis/results/real_t4_w1.json`, `real_t4_w2.json`) and pinned by `tests/test_sim2real.py`.
+2. **`t4-cal`** (§10.2): `t4-guess` with the measured 248 GB/s DRAM bandwidth. Softmax absolute error 19.6% → 4.8%.
+3. **Compiler in the loop:** `cost.estimate(..., compiled={"regs", "spill_bytes"})` takes registers and spills from `ptxas -v` (`backends.triton.ptxas_resources`, no GPU). GEMM on the real T4: ρ 0.446 → 0.942, no fitted parameter. Two model-only fixes were tried and rejected because the data did not support them (per-thread operand re-reads made ρ worse; a register-demand formula predicted spill/no-spill for 25/27 tilings but moved ρ by only 0.02).
+4. **Honest caveat:** the softmax ρ (0.883) rests on 9 variants within 8% of each other; tensor cores and attention are still unmeasured.
+
 ## 2026-12-05 · Discovery is measurable; reduction cost re-based on the compiler
 
 1. **A FlashAttention-style kernel (single pass, online softmax) is a test fixture** (`tests/fixtures/attention_online.py`): correct, bounds proven, beats the W3 family on every chip tried, rewarded. This is the benchmark's central claim, now checked end to end.

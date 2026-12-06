@@ -135,3 +135,15 @@ The benchmark only matters if a real discovery shows up in its numbers. `tests/f
 What it exposed: reductions dominated simulated attention time. Two causes:
 1. **Fixed (matches the compiler):** the cost model serialized a tile's rows in batches and charged the cross-warp step per warp. It now counts shuffles exactly as Triton emits them for the softmax family (tested against the compiler's PTX), at the documented shuffle throughput, plus one exchange per reduction. Reduce cost in attention fell 2.5×.
 2. **Open design decision:** §8.2b fixes a row-major element-to-thread mapping, but I-5 says the real backend (TileLang) picks its own fragment layout for MMA tiles, where a row lives inside a 4-lane group and reductions are about 6× cheaper. The cost model follows §8.2b, so it still overcharges reductions on MMA output tiles, which would hide the exp-unit effect Gate G1 tests (Blackwell-like vs balanced). Recommended: model the MMA fragment layout for tiles that come from `mma` (as the real lowering does), and fit the reduction parameters with `sim2real.py measure --task w2` on a free T4.
+
+## 11. First real-hardware results (2026-12-06, free Colab Tesla T4)
+
+| Family on a real T4 | Variants | Spearman ρ, simulator vs measured | Note |
+|---|---|---|---|
+| W2 softmax (`t4-cal`) | 9 | **0.883** | Weak evidence on its own: all 9 are memory-bound and within 7.8% of each other. Calibrating bandwidth to the measured 248 GB/s (78% of peak) cut the absolute time error from 19.6% to 4.8% |
+| W1 GEMM, simulator only (`t4-triton`) | 27 | 0.446 | **Fails G2.** Real times span 63×; the slow ones spill registers |
+| W1 GEMM, simulator + ptxas register report | 27 | **0.942** | **Passes G2** with no fitted parameter |
+
+What the GEMM failure taught us: through Triton the T4 has no tensor-core path, every operand lives in registers, and the measured ranking follows the real compiler's spill bytes (ρ = 0.96 on their own). No static model predicts the compiler's register allocation that well (it even dropped to 64 registers for the largest tiles). So the simulator now takes registers and spills from NVIDIA's `ptxas` (bundled with Triton, no GPU needed) when a kernel has a real lowering: **compiler in the loop**. Kernels without a lowering still use the model. The next step that makes this cover agent kernels is a general IR → Triton lowering.
+
+Still unmeasured: tensor cores (needs sm_80+), and attention.

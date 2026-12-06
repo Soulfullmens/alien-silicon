@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "name": "t4-cal",
+  "family": "familiar",
+  "seed": 0,
+  "clock_ghz": 1.5,
+  "num_sm": 40,
+  "warp_size": 32,
+  "max_threads_per_cta": 1024,
+  "max_threads_per_sm": 1024,
+  "max_ctas_per_sm": 16,
+  "regs_per_sm": 65536,
+  "max_regs_per_thread": 255,
+  "smem_per_sm_bytes": 65536,
+  "smem_per_cta_max_bytes": 49152,
+  "smem_banks": 32,
+  "smem_bank_width_bytes": 4,
+  "smem_read_bw_bytes_per_clk_per_sm": 128,
+  "smem_write_bw_bytes_per_clk_per_sm": 128,
+  "l2_bytes": 4194304,
+  "l2_bw_bytes_per_clk": 1024,
+  "gmem_bw_bytes_per_clk": 165.33,
+  "gmem_latency_clk": 450,
+  "tmem_bytes_per_sm": 0,
+  "tmem_bw_bytes_per_clk_per_sm": 0,
+  "async_copy": false,
+  "max_pipeline_stages": 1,
+  "mma": {
+    "shapes": [
+      [
+        16,
+        16,
+        16
+      ],
+      [
+        16,
+        8,
+        8
+      ]
+    ],
+    "in_dtypes": [
+      "f16"
+    ],
+    "acc_dtypes": [
+      "f32",
+      "f16"
+    ],
+    "ops_per_clk_per_sm": 1024,
+    "latency_clk": 32,
+    "async": false,
+    "k_chunk": 8
+  },
+  "fma": {
+    "f32_ops_per_clk_per_sm": 64,
+    "f16_ops_per_clk_per_sm": 128,
+    "latency_clk": 4
+  },
+  "mufu": {
+    "ops": [
+      "exp2",
+      "log2",
+      "rcp",
+      "rsqrt",
+      "sin",
+      "cos"
+    ],
+    "ops_per_clk_per_sm": 16,
+    "latency_clk": 20,
+    "ulp_error": 2
+  },
+  "int": {
+    "ops_per_clk_per_sm": 64,
+    "imul_ops_per_clk_per_sm": 16,
+    "latency_clk": 4
+  },
+  "reduce": {
+    "warp_shuffle_clk": 1,
+    "cta_exchange_clk": 24
+  },
+  "branch_divergence_penalty": 1.0,
+  "launch_overhead_clk": 4500,
+  "spill_path": "l2",
+  "dtypes": [
+    "f16",
+    "f32",
+    "i32",
+    "i8"
+  ],
+  "cost_v1": {
+    "overlap_base": 0.25,
+    "overlap_per_occupancy": 0.75
+  },
+  "notes": "T4 calibrated on real hardware (Colab Tesla T4, 2026-12-06, analysis/results/real_t4_*.json). gmem_bw set to the measured 248 GB/s (softmax at 8192x2048; 78% of the 320 GB/s peak). Everything else as t4-guess until more measurements exist. Through Triton the T4 has no tensor-core path: use t4-triton for GEMMs measured that way."
+}

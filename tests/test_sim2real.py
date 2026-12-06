@@ -1,0 +1,56 @@
+"""The simulator against real hardware: measurements from a Colab Tesla T4 (analysis/results/real_t4_*.json,
+run by the project owner on 2026-12-06). These pin the simulator's fidelity so a change cannot quietly break it."""
+import json
+from pathlib import Path
+
+import pytest
+
+from aliensilicon.chips import load_chip
+from aliensilicon.search import task_sweep
+from aliensilicon.tasks import TASKS
+from analysis.sim2real import spearman
+
+RESULTS = Path(__file__).resolve().parent.parent / "analysis" / "results"
+
+
+def _real(name: str) -> dict:
+    return json.loads((RESULTS / name).read_text())
+
+
+def test_softmax_on_a_real_t4_ranking_and_absolute_time():
+    real = _real("real_t4_w2.json")
+    chip = load_chip("t4-cal")
+    sim = task_sweep(TASKS["w2"], chip, real["shape"])
+    names = sorted(real["results"])
+    assert spearman([sim[n] for n in names], [real["results"][n]["ms"] for n in names]) >= 0.8
+    err = [abs(sim[n] / chip["clock_ghz"] / 1e3 - real["results"][n]["ms"] * 1e3) / (real["results"][n]["ms"] * 1e3)
+           for n in names]
+    assert sum(err) / len(err) < 0.10  # 4.8% after calibrating bandwidth; t4-guess was 19.6%
+
+
+def test_gemm_on_a_real_t4_with_compiler_register_reports():
+    """27 GEMM tilings through Triton on a T4 (FMA path): with ptxas's register/spill report, the simulator's
+    ranking matches the measured one (rho 0.94, Gate G2). Without it, rho was 0.45: spills decide this GPU."""
+    pytest.importorskip("triton")
+    from aliensilicon.cost import estimate
+    from aliensilicon.search import GEMM_TILES, gemm_dims, gemm_variant, tile_name
+    from backends.triton import ptxas_resources
+
+    real = _real("real_t4_w1.json")
+    chip, shape = load_chip("t4-triton"), real["shape"]
+    names, sim, ms = [], [], []
+    for t in GEMM_TILES:
+        r = estimate(gemm_variant(*t), chip, gemm_dims(shape, *t), compiled=ptxas_resources(*t, arch=75))
+        names.append(tile_name(*t))
+        sim.append(r["kernel_cycles"])
+        ms.append(real["results"][tile_name(*t)]["ms"])
+    assert spearman(sim, ms) >= 0.9
+
+
+def test_ptxas_reports_spills_where_the_t4_was_slow():
+    pytest.importorskip("triton")
+    from backends.triton import ptxas_resources
+
+    fast, slow = ptxas_resources(64, 64, 16, arch=75), ptxas_resources(128, 128, 16, arch=75)
+    assert fast["spill_bytes"] == 0 and fast["regs"] <= 255  # 4.8 ms on the T4
+    assert slow["spill_bytes"] > 10_000  # 330 ms on the T4

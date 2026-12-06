@@ -25,7 +25,7 @@ The same engine answers a question chip designers pay for: *which design runs AI
 | 2 | **A judge you can't fool.** Agent code builds in a sandbox. The IR is accepted only if it rebuilds byte for byte. Index bounds are **proven with Z3 for every valid shape**. Barrier and cross-CTA **races are detected even though the simulator runs threads in lockstep**. 24 hidden tests plus one at the timing shape, input-mutation checks, physics lower bounds, and a **judge mutation score: 105/105 deliberately broken kernels caught.** | **Built** |
 | 3 | **Time-machine test.** Give a model trained before FlashAttention-4 the raw specs of a Blackwell-like chip. Does it *re-invent* FA4's tricks, with zero hints? | Phase 2 |
 | 4 | **Pre-silicon co-design (Studio).** Feed in 10–20 candidate chip designs and the models you care about. The engine writes and verifies kernels for each design, then tells you which design wins and why. | Phase 3 |
-| 5 | **Real silicon anchor.** The simulator is calibrated against a real T4 (Spearman ρ ≥ 0.8 between simulated and measured rankings), and the same kernels lower through TileLang to AMD GPUs. | Weeks 9–12, Phase 3 |
+| 5 | **Real silicon anchor.** On a real T4, the simulator ranks 27 GEMM kernels with Spearman ρ = 0.94 (with the real compiler's register report) and 9 softmax kernels with ρ = 0.88; the target is ρ ≥ 0.8. Tensor-core GPUs and AMD next. | **First calibration done** |
 
 To our knowledge, no published work measures AI discovery on randomly generated, never-seen hardware with exact ground truth that is calibrated to real silicon. See [how we differ from the closest work](docs/master_plan.md#i-18-closest-work-and-how-we-differ-keep-updated-every-2-weeks).
 
@@ -127,7 +127,8 @@ L0 Hardware   chip JSON schema · profiles · alien chip generator              
 | Triton backend for real GPUs; SMEM model checked against the Triton compiler | `backends/triton/` |
 | Chip profiles for A100, L4 and H100 from vendor specs; generator realism bounds from 6 cited accelerators | `aliensilicon/chips/` |
 | LLM agent runner: any OpenAI-compatible endpoint, §18 session protocol, no-hints prompt, budget guard, transcripts | `agent/` |
-| 299 tests, CI on Python 3.11 and 3.12 | `tests/` |
+| Real-T4 measurements, `t4-cal` profile, compiler-in-the-loop register/spill data from ptxas | `analysis/results/`, `backends/triton/` |
+| 308 tests, CI on Python 3.11 and 3.12 | `tests/` |
 
 Next: the cycle-level list scheduler with bank conflicts, latency and async pipelining (cost model v2, Weeks 4–5). Then hand-written FlashAttention-style kernels to validate the simulator (Gate 1), and calibration on a real T4 (Gate 2). The full plan is in [`docs/master_plan.md`](docs/master_plan.md); where we fit in the field and what we build next is in [`docs/strategy.md`](docs/strategy.md).
 
