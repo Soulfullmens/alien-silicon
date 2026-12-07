@@ -1,0 +1,80 @@
+{
+ "made_before_measurement": true,
+ "date": "2026-12-07",
+ "git_commit_of_model": "398109c3c7e0d24668fbc3b5da02c39b66e1ba7c",
+ "chip": "t4-triton",
+ "shape": {
+  "seq": 4096
+ },
+ "kernels": {
+  "q16_k32": {
+   "ptxas": {
+    "regs": 210,
+    "spill_bytes": 0
+   },
+   "sim_cycles_model": 2110349.4955316638,
+   "sim_cycles_compiler": 2503056.4865949918
+  },
+  "q16_k64": {
+   "ptxas": {
+    "regs": 255,
+    "spill_bytes": 856
+   },
+   "sim_cycles_model": 2400455.73882916,
+   "sim_cycles_compiler": 7181155.236594992
+  },
+  "q32_k32": {
+   "ptxas": {
+    "regs": 227,
+    "spill_bytes": 0
+   },
+   "sim_cycles_model": 2448903.741063328,
+   "sim_cycles_compiler": 2581699.6115949918
+  },
+  "q32_k64": {
+   "ptxas": {
+    "regs": 255,
+    "spill_bytes": 732
+   },
+   "sim_cycles_model": 2514693.67632916,
+   "sim_cycles_compiler": 4003780.6115949918
+  },
+  "q64_k32": {
+   "ptxas": {
+    "regs": 255,
+    "spill_bytes": 824
+   },
+   "sim_cycles_model": 2463847.3615949918,
+   "sim_cycles_compiler": 4105259.8615949918
+  },
+  "q64_k64": {
+   "ptxas": {
+    "regs": 255,
+    "spill_bytes": 3024
+   },
+   "sim_cycles_model": 2466567.3615949918,
+   "sim_cycles_compiler": 6239563.861594992
+  },
+  "online": {
+   "ptxas": {
+    "regs": 255,
+    "spill_bytes": 744
+   },
+   "sim_cycles_model": 1264087.7388291599,
+   "sim_cycles_compiler": 2560522.2365949918
+  }
+ },
+ "predicted_speedup_online_vs_best_family": {
+  "sim_cycles_model": 1.6694644135116283,
+  "sim_cycles_compiler": 0.9775570197443711
+ },
+ "predicted_ranking_compiler": [
+  "q16_k32",
+  "online",
+  "q32_k32",
+  "q32_k64",
+  "q64_k32",
+  "q64_k64",
+  "q16_k64"
+ ]
+}

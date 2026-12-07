@@ -45,6 +45,11 @@ for tid, name, src in CASES:
         out[name] = "ok" if all(check(y[n], ref[n]) for n in t.outputs) else "wrong"
     except Exception as e:
         out[name] = f"error: {type(e).__name__}: {e}"[:300]
+from analysis.sim2real import w3_kernels
+from backends.triton.lower import measure
+m = measure(w3_kernels(), TASKS["w3"], {"seq": 128}, device="cpu", time_it=False)
+out["measure-w3"] = "ok" if all(r.get("correct") for r in m["results"].values()) and len(m["results"]) == 7 \
+    else str(m["results"])[:300]
 print(json.dumps(out))
 """
 
@@ -65,7 +70,7 @@ def interpreted():
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
-@pytest.mark.parametrize("name", [c[1] for c in CASES])
+@pytest.mark.parametrize("name", [c[1] for c in CASES] + ["measure-w3"])
 def test_lowered_kernel_is_correct(name, interpreted):
     """Every kernel (baselines, all 42 family variants, the FlashAttention-style fixture) runs correctly
     after lowering, on its task's second shape: not a power of two where the task allows (softmax with

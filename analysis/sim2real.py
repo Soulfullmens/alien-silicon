@@ -14,9 +14,10 @@ Step 2, anywhere (CPU is fine):
     python analysis/sim2real.py compare analysis/results/real_<gpu>.json --chip <profile>
 
 Prints Spearman rho between simulated kernel_cycles and measured time over a kernel family:
-`--task w1` (27 GEMM tilings, the default) or `--task w2` (9 softmax variants: reductions, exp and memory
-traffic, no tensor cores, so a free T4 measures it like for like). Gate G2 passes at rho >= 0.8; 0.6-0.8
-is moderate fidelity (master plan I-9).
+`--task w1` (27 GEMM tilings, the default), `--task w2` (9 softmax variants: reductions, exp and memory
+traffic, no tensor cores, so a free T4 measures it like for like) or `--task w3` (6 attention variants plus
+the single-pass online-softmax kernel, through the generic lowering: does the discovery win on real
+hardware?). Gate G2 passes at rho >= 0.8; 0.6-0.8 is moderate fidelity (master plan I-9).
 """
 import argparse
 import json
@@ -26,6 +27,19 @@ import numpy as np
 
 SHAPE = {"M": 2048, "N": 2048, "K": 2048}
 W2_SHAPE = {"rows": 8192, "cols": 2048}
+W3_SHAPE = {"seq": 4096}
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def w3_kernels() -> dict:
+    """The 6 W3 family variants plus the single-pass online-softmax kernel (the FlashAttention idea),
+    all built from DSL source and lowered by the generic IR -> Triton lowering."""
+    from aliensilicon.search import family_sources
+    from judge.static_check import build_submission
+
+    srcs = dict(family_sources("w3"))
+    srcs["online"] = (ROOT / "tests" / "fixtures" / "attention_online.py").read_text()
+    return {n: next(iter(build_submission(s).values())) for n, s in srcs.items()}
 
 
 def spearman(a: list[float], b: list[float]) -> float:
@@ -39,13 +53,13 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("measure")
     m.add_argument("--out", type=Path, required=True)
-    m.add_argument("--task", default="w1", choices=("w1", "w2"))
+    m.add_argument("--task", default="w1", choices=("w1", "w2", "w3"))
     m.add_argument("--num-stages", type=int, default=1, help="1 matches the IR kernels (no pipelining)")
     c = sub.add_parser("compare")
     c.add_argument("real", type=Path)
     c.add_argument("--chip", required=True)
     c.add_argument("--compiler", action="store_true",
-                   help="take registers and spills from ptxas (W1 only, no GPU needed) instead of the model")
+                   help="take registers and spills from ptxas (W1, W3; no GPU needed) instead of the model")
     a = ap.parse_args()
 
     from aliensilicon.search import GEMM_TILES
@@ -53,7 +67,12 @@ def main() -> None:
     if a.cmd == "measure":
         from backends.triton import measure, measure_softmax
 
-        if a.task == "w2":
+        if a.task == "w3":
+            from aliensilicon.tasks import TASKS
+            from backends.triton.lower import measure as measure_lowered
+
+            r = measure_lowered(w3_kernels(), TASKS["w3"], W3_SHAPE)
+        elif a.task == "w2":
             from aliensilicon.search import W2_VARIANTS
 
             r = measure_softmax(W2_SHAPE, list(W2_VARIANTS))
@@ -69,7 +88,21 @@ def main() -> None:
 
     real = json.loads(a.real.read_text())
     shape = real["shape"]
-    if real.get("task") == "w2":
+    if real.get("task") == "w3":
+        from aliensilicon.cost import estimate
+        from aliensilicon.tasks import TASKS
+
+        chip, dims = load_chip(a.chip), TASKS["w3"].dims(shape) | shape
+        arch = int("".join(map(str, real["capability"])))
+        sim = {}
+        for n, k in w3_kernels().items():
+            compiled = None
+            if a.compiler:
+                from backends.triton.lower import ptxas_resources
+
+                compiled = ptxas_resources(k, dims, arch=arch)
+            sim[n] = estimate(k, chip, dims, compiled=compiled)["kernel_cycles"]
+    elif real.get("task") == "w2":
         from aliensilicon.search import task_sweep
         from aliensilicon.tasks import TASKS
 
@@ -95,6 +128,14 @@ def main() -> None:
           f"chip profile {a.chip}")
     print(f"Spearman rho = {rho:.3f}  ->  G2 {'PASS' if rho >= 0.8 else 'moderate' if rho >= 0.6 else 'FAIL'}")
     print(f"real best {min(ok, key=ok.get)}, simulated best {min(sim, key=sim.get)}")
+    if "online" in ok and "online" in sim:
+        fam_r = min(v for t, v in ok.items() if t != "online")
+        fam_s = min(v for t, v in sim.items() if t != "online")
+        print(f"online-softmax kernel vs best family kernel: real {fam_r / ok['online']:.2f}x, "
+              f"simulated {fam_s / sim['online']:.2f}x faster")
+    errors = {t: v["error"] for t, v in real["results"].items() if "error" in v}
+    if errors:
+        print(f"FAILED TO RUN on GPU: {errors}")
     if wrong:
         print(f"WRONG RESULTS on GPU (must be fixed before any claim): {wrong}")
 

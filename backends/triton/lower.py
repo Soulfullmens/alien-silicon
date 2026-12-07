@@ -330,3 +330,48 @@ def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: i
     spill = re.search(r"(\d+) bytes spill stores, (\d+) bytes spill loads", out)
     return {"regs": int(re.search(r"Used (\d+) registers", out).group(1)),
             "spill_bytes": int(spill.group(1)) + int(spill.group(2))}
+
+
+def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device: str = "cuda",
+            time_it: bool = True) -> dict[str, Any]:
+    """Lower, run, check (task tolerance, float64 reference) and time each kernel on one shape.
+    `device="cpu", time_it=False` checks the whole path under TRITON_INTERPRET=1 without a GPU."""
+    import torch
+    import triton
+
+    from aliensilicon.tasks import check
+
+    x = task.make_inputs("D1", 0, shape)
+    ref = task.expected(x)
+    dims = task.dims(shape) | shape
+    out: dict[str, Any] = {"task": task.id, "shape": shape, "triton": triton.__version__, "torch": torch.__version__,
+                           "results": {}}
+    if device == "cuda":
+        out["device"] = torch.cuda.get_device_name()
+        out["capability"] = list(torch.cuda.get_device_capability())
+    for name, k in kernels.items():
+        try:
+            fn = compile_lowered(k, dims)
+            tensors = []
+            for p in k.params:
+                v = k.values[p["value"]]
+                shp = tuple(dims[d] if isinstance(d, str) else d for d in v.shape)
+                arr = x.get(p["name"], np.zeros(shp, NP_DTYPE[v.dtype]))
+                tensors.append(torch.from_numpy(np.ascontiguousarray(arr).copy()).to(device))
+            g, warps = grid(k, dims), max(1, k.threads // 32)
+
+            def go(fn=fn, tensors=tensors, g=g, warps=warps):
+                fn[g](*tensors, num_warps=warps)
+
+            go()
+            if device == "cuda":
+                torch.cuda.synchronize()
+            res = {p["name"]: t.cpu().numpy() for p, t in zip(k.params, tensors, strict=True)}
+            ok = all(check(res[n], ref[n]) for n in task.outputs)
+            entry: dict[str, Any] = {"correct": bool(ok)}
+            if time_it:
+                entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
+            out["results"][name] = entry
+        except Exception as e:  # noqa: BLE001 - one kernel failing to lower or run is a result, not a crash
+            out["results"][name] = {"error": f"{type(e).__name__}: {e}"[:300]}
+    return out
