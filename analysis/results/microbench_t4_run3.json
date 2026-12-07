@@ -1,0 +1,12 @@
+{
+ "source": "Colab free T4, 2026-12-07 run 3: warm-up, two-length chains, clock sampled per chain. FMA latency 3.79 cycles (4 expected): the clock calibration holds.",
+ "steps_clk": {
+  "fma": 3.7924948258515125,
+  "load_l2": 220.79137670788862,
+  "load_dram": 334.0813242054234,
+  "reduce_16x64_4warps": 169.48209079730853,
+  "exp2_16x64_4warps": 70.30267786192141,
+  "dot_16x64x64_4warps": 1255.9891543496635
+ },
+ "fma_latency_clk": 3.7924948258515125
+}

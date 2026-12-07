@@ -332,9 +332,41 @@ def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: i
             "spill_bytes": int(spill.group(1)) + int(spill.group(2))}
 
 
+def _time_rounds(runners: dict[str, Any], results: dict[str, Any], rounds: int) -> None:
+    """Time every kernel `rounds` times, in a different shuffled order each round, with the SM clock sampled
+    per timing. One timing per kernel proved unreliable on a free T4 (a kernel moved from 9.9 to 15.1 ms
+    between runs with a steady clock), so each kernel gets its median, its spread and the clock of each round."""
+    import random
+    import statistics
+
+    import triton
+
+    from .gpuclock import sampled, steady
+
+    rng = random.Random(0)
+    times: dict[str, list[float]] = {n: [] for n in runners}
+    clocks: dict[str, list[Any]] = {n: [] for n in runners}
+    for _ in range(rounds):
+        order = list(runners)
+        rng.shuffle(order)
+        for name in order:
+            clock: dict[str, Any] = {}
+            with sampled(clock):
+                times[name].append(float(triton.testing.do_bench(runners[name], warmup=25, rep=100)))
+            clocks[name].append(clock)
+    for name in runners:
+        ts = times[name]
+        mhz = [c["sm_mhz"]["mean"] for c in clocks[name] if c.get("sm_mhz")]
+        results[name].update(ms=statistics.median(ts), ms_all=ts, spread=max(ts) / min(ts),
+                             sm_mhz_mean=mhz or None, clock_steady=[steady(c) for c in clocks[name]],
+                             mcycles_median=(statistics.median(t * m / 1e3 for t, m in zip(ts, mhz, strict=True))
+                                             if len(mhz) == len(ts) else None))
+
+
 def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device: str = "cuda",
-            time_it: bool = True) -> dict[str, Any]:
-    """Lower, run, check (task tolerance, float64 reference) and time each kernel on one shape.
+            time_it: bool = True, rounds: int = 3) -> dict[str, Any]:
+    """Lower, run, check (task tolerance, float64 reference) and time each kernel on one shape: `rounds`
+    timings in shuffled order, reported as median, spread and cycles at the measured clock.
     `device="cpu", time_it=False` checks the whole path under TRITON_INTERPRET=1 without a GPU."""
     import torch
     import triton
@@ -353,6 +385,7 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
         out["capability"] = list(torch.cuda.get_device_capability())
         if time_it:
             out["warm_up"] = warm_up()
+    runners: dict[str, Any] = {}
     for name, k in kernels.items():
         try:
             fn = compile_lowered(k, dims)
@@ -371,20 +404,10 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
             if device == "cuda":
                 torch.cuda.synchronize()
             res = {p["name"]: t.cpu().numpy() for p, t in zip(k.params, tensors, strict=True)}
-            ok = all(check(res[n], ref[n]) for n in task.outputs)
-            entry: dict[str, Any] = {"correct": bool(ok)}
-            if time_it:
-                from .gpuclock import sampled, steady
-
-                for _attempt in range(2):  # re-time once if the clock moved while timing
-                    clock: dict[str, Any] = {}
-                    with sampled(clock):
-                        entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
-                    if steady(clock) is not False:
-                        break
-                entry["gpu_clock"] = clock
-                entry["clock_steady"] = steady(clock)
-            out["results"][name] = entry
+            out["results"][name] = {"correct": bool(all(check(res[n], ref[n]) for n in task.outputs))}
+            runners[name] = go
         except Exception as e:  # noqa: BLE001 - one kernel failing to lower or run is a result, not a crash
             out["results"][name] = {"error": f"{type(e).__name__}: {e}"[:300]}
+    if time_it and runners:
+        _time_rounds(runners, out["results"], rounds)
     return out

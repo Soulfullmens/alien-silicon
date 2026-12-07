@@ -1,0 +1,42 @@
+{
+ "source": "Colab free T4, 2026-12-07 run 3: warm-up before timing; clock_steady from nvidia-smi. Summary pasted by the project owner; the zip with per-kernel clocks and the ncu CSV was not transferred.",
+ "task": "w3",
+ "shape": {
+  "seq": 4096
+ },
+ "device": "Tesla T4",
+ "capability": [
+  7,
+  5
+ ],
+ "results": {
+  "q16_k32": {
+   "ms": 16.21,
+   "clock_steady": false
+  },
+  "q16_k64": {
+   "ms": 9.58,
+   "clock_steady": false
+  },
+  "q32_k32": {
+   "ms": 9.9,
+   "clock_steady": true
+  },
+  "q32_k64": {
+   "ms": 9.6,
+   "clock_steady": true
+  },
+  "q64_k32": {
+   "ms": 15.06,
+   "clock_steady": true
+  },
+  "q64_k64": {
+   "ms": 9.27,
+   "clock_steady": true
+  },
+  "online": {
+   "ms": 19.25,
+   "clock_steady": true
+  }
+ }
+}

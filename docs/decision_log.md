@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · Correction: q16_k32 is not explained by the clock ramp alone
+
+1. Run 3 (warm-up first): `q16_k32` again took 16.2 ms, as in run 2, so withdrawing it as a pure clock artifact was premature; it stays unresolved. `q64_k32` moved from 9.9 ms (run 2) to 15.1 ms (run 3) with a steady clock: single timings are not reliable on a free T4.
+2. Measurements now time every kernel in 3 rounds in shuffled order, with median, spread, the clock of each round and cycles at that clock (`lower._time_rounds`). `analysis/ncu_summary.py` prints a pasteable per-kernel table from Nsight Compute.
+3. Holds in all three runs: the online-softmax kernel (~19 ms) is about 2× slower than the best family kernel (8.7–9.3 ms). Microbenchmark FMA latency 3.79 cycles (4 expected): the clock calibration holds.
+
 ## 2026-12-07 · GPU warm-up; a measurement artifact withdrawn
 
 1. Run 2 showed the T4 idling at 300 MHz (P8) and ramping to 1,590 MHz. `q16_k32`, timed first in both W3 runs, ran at a mean 793 MHz: its "slowest" result was an artifact, now withdrawn; so is the 0.47 GHz clock inferred from run 1.
