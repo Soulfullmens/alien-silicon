@@ -140,3 +140,17 @@ def test_judge_uses_the_compiler_and_its_register_limit():
     r2 = evaluate(gemm_source(64, 64, 16, w1=True), t, chip=tight, compiler=True)
     assert r2["compiler"]["spill_bytes"] > 0 and r2["kernel_cycles"] > r["kernel_cycles"]
     assert "register_spill" in r2["cost"]["flags"]
+
+
+def test_microbenchmarks_run_under_the_interpreter():
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parent.parent
+    code = ("from backends.triton.microbench import run_all; r = run_all(device='cpu', n=16, time_it=False); "
+            "print(sorted(r['steps_ns']))")
+    env = {**os.environ, "TRITON_INTERPRET": "1", "TRITON_DEFAULT_FP_FUSION": "1", "PYTHONPATH": str(root)}
+    r = subprocess.run([sys.executable, "-c", code], cwd=root, env=env, capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[-1500:]
+    assert "dot_16x64x64_4warps" in r.stdout and "load_dram" in r.stdout

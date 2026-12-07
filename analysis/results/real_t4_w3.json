@@ -1,0 +1,44 @@
+{
+ "task": "w3",
+ "shape": {
+  "seq": 4096
+ },
+ "triton": "3.8.0",
+ "torch": "2.14.1+cu130",
+ "device": "Tesla T4",
+ "capability": [
+  7,
+  5
+ ],
+ "results": {
+  "q16_k32": {
+   "correct": true,
+   "ms": 19.74414348602295
+  },
+  "q16_k64": {
+   "correct": true,
+   "ms": 9.505230373806423
+  },
+  "q32_k32": {
+   "correct": true,
+   "ms": 9.665041817559135
+  },
+  "q32_k64": {
+   "correct": true,
+   "ms": 12.051157315572103
+  },
+  "q64_k32": {
+   "correct": true,
+   "ms": 12.812416076660156
+  },
+  "q64_k64": {
+   "correct": true,
+   "ms": 11.488000106811523
+  },
+  "online": {
+   "correct": true,
+   "ms": 20.292288303375244
+  }
+ },
+ "source": "Colab free T4, run by the project owner 2026-12-07; prediction committed before (prediction_t4_w3.json)"
+}

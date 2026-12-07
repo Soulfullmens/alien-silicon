@@ -151,3 +151,19 @@ Still unmeasured: tensor cores (needs sm_80+), and attention.
 ## 12. Every kernel is now real GPU code (2026-12-07)
 
 `backends/triton/lower.py` turns any kernel in the DSL into a Triton kernel, so agent kernels, family variants and discoveries all run on real GPUs (`aliensilicon lower`). All 46 kernels we have run correctly after lowering. The judge can take registers and spills for any lowered kernel from the real compiler under the chip's register limit (`compiler=True`), the mechanism that lifted the real-T4 GEMM ranking from ρ 0.45 to 0.94. Next: lower agent submissions in the leaderboard runs and time the best ones on a free T4.
+
+## 13. The attention prediction failed on a real T4 (2026-12-07)
+
+Prediction committed before measuring (`analysis/results/prediction_t4_w3.json`), measurement in `real_t4_w3.json` (free Colab T4, seq 4096, all 7 kernels correct):
+
+| | Online-softmax kernel vs best family kernel | Ranking of the 7 kernels (Spearman ρ) |
+|---|---|---|
+| Simulator alone | predicted 1.67× faster | −0.39 |
+| Simulator + ptxas registers | predicted 0.98× | −0.71 |
+| **Measured** | **0.47× (2.1× slower)** | |
+
+The simulator was also 6–12× too optimistic in absolute time (1.4–1.7 ms predicted, 9.5–20.3 ms measured: 3–11% of the T4's FMA peak). Neither register spills nor static instruction counts explain the measured ranking (ρ 0.04 and −0.32). The slowest kernels are the ones with the most dependent steps per unit of work: `q16_k32` (384 small iterations) and the online kernel (two cross-warp reductions, an exp, a rescale and two dot products chained in every iteration). On sm_75 Triton has no asynchronous copy to overlap loads, and at 255 registers per thread only two CTAs fit per SM, so latency is barely hidden. Cost model v1 has no latency model at all.
+
+What we do about it, without fitting the 7 points: `analysis/microbench.py` measures the latencies themselves (dependent FMA as the clock reference, L2 and DRAM load latency, cross-warp reduction, exp2 on a tile, a 16×64×64 dot) on the same free T4. Cost model v2 builds latency chains from those measured numbers; the W3 (and W1) measurements then serve as a held-out test.
+
+Scientific note, to keep regardless of v2: on a T4 through Triton (no tensor cores, tight registers) the FlashAttention-style single-pass kernel loses by 2.1× to the textbook three-pass kernel. The benefit of the trick depends on the hardware, which is the effect this benchmark is meant to measure.

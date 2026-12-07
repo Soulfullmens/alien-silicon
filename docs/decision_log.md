@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · Attention on a real T4: the prediction failed
+
+1. Measured on a free T4: online-softmax kernel 0.47× the best W3 family kernel; predictions (committed first) were 1.67× (model) and 0.98× (model + ptxas). Ranking ρ −0.39 / −0.71. Recorded as a failure of cost model v1 on latency-bound kernels, not tuned away.
+2. **No fitting to the 7 points.** Latencies are measured directly by `analysis/microbench.py` (Triton, runs on a free T4), and cost model v2's latency chains will use only those; the W1/W3 measurements stay held out.
+3. Microbenchmark flaw caught before running: the FMA chain had one FMA per loop iteration, so loop overhead would have skewed the clock calibration; now 16 dependent FMAs per iteration.
+
 ## 2026-12-07 · General IR → Triton lowering, compiler in the judge
 
 1. **`backends/triton/lower.py` lowers any kernel** (not only the search families), specialized to concrete dims; tiles padded to powers of two with identity masking before reductions and `mma`. Verified on all 46 kernels we have through Triton's CPU interpreter against the float64 reference; tests confirm the check fails on broken lowerings.
