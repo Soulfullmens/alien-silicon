@@ -398,13 +398,17 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
             g, warps = grid(k, dims), max(1, k.threads // 32)
 
             def go(fn=fn, tensors=tensors, g=g, warps=warps):
-                fn[g](*tensors, num_warps=warps)
+                return fn[g](*tensors, num_warps=warps)
 
-            go()
+            launched = go()
             if device == "cuda":
                 torch.cuda.synchronize()
             res = {p["name"]: t.cpu().numpy() for p, t in zip(k.params, tensors, strict=True)}
-            out["results"][name] = {"correct": bool(all(check(res[n], ref[n]) for n in task.outputs))}
+            out["results"][name] = {"correct": bool(all(check(res[n], ref[n]) for n in task.outputs)),
+                                    # what the GPU actually ran: these can differ from an offline compile
+                                    # (Triton version, argument specialization); a T4 run showed 64 vs 255
+                                    "launched": {"regs": getattr(launched, "n_regs", None),
+                                                 "spills": getattr(launched, "n_spills", None)}}
             runners[name] = go
         except Exception as e:  # noqa: BLE001 - one kernel failing to lower or run is a result, not a crash
             out["results"][name] = {"error": f"{type(e).__name__}: {e}"[:300]}

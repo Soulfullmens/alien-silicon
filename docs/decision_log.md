@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · Run 4: where the W3 cycles go (Nsight Compute)
+
+1. Timings are now reliable: 3 shuffled rounds, spread ≤ 1.02 for every kernel except `q64_k32` (one round at 900 MHz). `q16_k32` (16.1 ms) really is slow; the online kernel (18.9 ms) is 2.1× slower than the best family kernel `q64_k64` (8.8 ms). Data: `analysis/results/real_t4_w3_run4.json`.
+2. ncu (SM locked at 585 MHz, so cycles don't depend on the clock): the family kernels are L1/TEX-bound (up to 91% on `q16_k32`) with 168–255 registers. The online kernel ran with **64 registers**, is DRAM-bound (65%) from spills, and is only 1.34× slower than `q64_k64` in cycles. Its slowdown grows with the SM clock because DRAM does not speed up with the SM clock.
+3. The offline ptxas compile used for compiler-in-the-loop is not what ran (online kernel: 255 registers offline vs 64 launched; Triton 3.9 here, 3.8 on Colab, plus argument specialization). `lower.measure` now records the launched kernel's `n_regs`/`n_spills`, which compiler-in-the-loop should use instead.
+4. The next ncu run collects stall reasons, shared-memory wavefronts and bank conflicts, and spill bytes (`ncu_summary.py --metrics`), the inputs to cost model v2.
+
 ## 2026-12-07 · Correction: q16_k32 is not explained by the clock ramp alone
 
 1. Run 3 (warm-up first): `q16_k32` again took 16.2 ms, as in run 2, so withdrawing it as a pure clock artifact was premature; it stays unresolved. `q64_k32` moved from 9.9 ms (run 2) to 15.1 ms (run 3) with a steady clock: single timings are not reliable on a free T4.

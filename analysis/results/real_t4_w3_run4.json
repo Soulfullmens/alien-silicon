@@ -1,0 +1,190 @@
+{
+ "task": "w3",
+ "shape": {
+  "seq": 4096
+ },
+ "device": "Tesla T4",
+ "capability": [
+  7,
+  5
+ ],
+ "triton": "3.8.0",
+ "source": "Colab free T4, 2026-12-07 run 4: warm-up, 3 shuffled rounds per kernel (median, spread, per-round SM MHz); Nsight Compute profile of one launch per kernel (ncu locks the SM clock at its 585 MHz base, so its durations are long but its cycle counts are clock-independent). Pasted by the project owner.",
+ "results": {
+  "q16_k32": {
+   "ms": 16.11,
+   "spread": 1.0,
+   "sm_mhz_mean": [
+    1590,
+    1590,
+    1590
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 25758925,
+    "regs": 168,
+    "achieved_occupancy": 34.03,
+    "theoretical_occupancy": 37.5,
+    "warp_cycles_per_issue": 51.22,
+    "issued_per_scheduler": 0.05,
+    "sm_throughput": 7.74,
+    "mem_throughput": 45.67,
+    "l1tex": 91.33,
+    "l2": 1.38,
+    "dram": 0.01,
+    "block_limit_regs": 3,
+    "block_limit_smem": 5
+   }
+  },
+  "q16_k64": {
+   "ms": 9.51,
+   "spread": 1.01,
+   "sm_mhz_mean": [
+    1590,
+    1575,
+    1590
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 15180848,
+    "regs": 255,
+    "achieved_occupancy": 23.97,
+    "theoretical_occupancy": 25,
+    "warp_cycles_per_issue": 21.3,
+    "issued_per_scheduler": 0.09,
+    "sm_throughput": 13.12,
+    "mem_throughput": 45.52,
+    "l1tex": 91.04,
+    "l2": 4.6,
+    "dram": 0.17,
+    "block_limit_regs": 2,
+    "block_limit_smem": 3
+   }
+  },
+  "q32_k32": {
+   "ms": 9.87,
+   "spread": 1.02,
+   "sm_mhz_mean": [
+    1590,
+    1582,
+    1578
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 14144296,
+    "regs": 202,
+    "achieved_occupancy": 22.37,
+    "theoretical_occupancy": 25,
+    "warp_cycles_per_issue": 20.21,
+    "issued_per_scheduler": 0.09,
+    "sm_throughput": 12.23,
+    "mem_throughput": 44.67,
+    "l1tex": 89.33,
+    "l2": 1.21,
+    "dram": 0.03,
+    "block_limit_regs": 2,
+    "block_limit_smem": 2
+   }
+  },
+  "q32_k64": {
+   "ms": 9.59,
+   "spread": 1.01,
+   "sm_mhz_mean": [
+    1578,
+    1590,
+    1578
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 15304396,
+    "regs": 255,
+    "achieved_occupancy": 22.55,
+    "theoretical_occupancy": 25,
+    "warp_cycles_per_issue": 20.39,
+    "issued_per_scheduler": 0.09,
+    "sm_throughput": 11.26,
+    "mem_throughput": 39.86,
+    "l1tex": 79.72,
+    "l2": 3.13,
+    "dram": 0.63,
+    "block_limit_regs": 2,
+    "block_limit_smem": 2
+   }
+  },
+  "q64_k32": {
+   "ms": 9.94,
+   "spread": 1.64,
+   "sm_mhz_mean": [
+    900,
+    1590,
+    1590
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 15738856,
+    "regs": 255,
+    "achieved_occupancy": 20.24,
+    "theoretical_occupancy": 25,
+    "warp_cycles_per_issue": 17.88,
+    "issued_per_scheduler": 0.09,
+    "sm_throughput": 10.94,
+    "mem_throughput": 39.48,
+    "l1tex": 78.95,
+    "l2": 3.27,
+    "dram": 0.5,
+    "block_limit_regs": 2,
+    "block_limit_smem": 2
+   }
+  },
+  "q64_k64": {
+   "ms": 8.79,
+   "spread": 1.01,
+   "sm_mhz_mean": [
+    1533,
+    1533,
+    1527
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 9691078,
+    "regs": 255,
+    "achieved_occupancy": 20.46,
+    "theoretical_occupancy": 25,
+    "warp_cycles_per_issue": 11.69,
+    "issued_per_scheduler": 0.14,
+    "sm_throughput": 17.61,
+    "mem_throughput": 36.35,
+    "l1tex": 72.69,
+    "l2": 12.48,
+    "dram": 19.78,
+    "block_limit_regs": 2,
+    "block_limit_smem": 2
+   }
+  },
+  "online": {
+   "ms": 18.86,
+   "spread": 1.0,
+   "sm_mhz_mean": [
+    1526,
+    1512,
+    1509
+   ],
+   "correct": true,
+   "ncu": {
+    "elapsed_cycles": 12982046,
+    "regs": 64,
+    "achieved_occupancy": 35.46,
+    "theoretical_occupancy": 37.5,
+    "warp_cycles_per_issue": 41.68,
+    "issued_per_scheduler": 0.07,
+    "sm_throughput": 18.09,
+    "mem_throughput": 64.79,
+    "l1tex": 56.06,
+    "l2": 24.3,
+    "dram": 64.79,
+    "block_limit_regs": 8,
+    "block_limit_smem": 3
+   }
+  }
+ }
+}
