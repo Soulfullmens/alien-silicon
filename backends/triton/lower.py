@@ -347,8 +347,12 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
     out: dict[str, Any] = {"task": task.id, "shape": shape, "triton": triton.__version__, "torch": torch.__version__,
                            "results": {}}
     if device == "cuda":
+        from .gpuclock import warm_up
+
         out["device"] = torch.cuda.get_device_name()
         out["capability"] = list(torch.cuda.get_device_capability())
+        if time_it:
+            out["warm_up"] = warm_up()
     for name, k in kernels.items():
         try:
             fn = compile_lowered(k, dims)
@@ -370,12 +374,16 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
             ok = all(check(res[n], ref[n]) for n in task.outputs)
             entry: dict[str, Any] = {"correct": bool(ok)}
             if time_it:
-                from .gpuclock import sampled
+                from .gpuclock import sampled, steady
 
-                clock: dict[str, Any] = {}
-                with sampled(clock):
-                    entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
+                for _attempt in range(2):  # re-time once if the clock moved while timing
+                    clock: dict[str, Any] = {}
+                    with sampled(clock):
+                        entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
+                    if steady(clock) is not False:
+                        break
                 entry["gpu_clock"] = clock
+                entry["clock_steady"] = steady(clock)
             out["results"][name] = entry
         except Exception as e:  # noqa: BLE001 - one kernel failing to lower or run is a result, not a crash
             out["results"][name] = {"error": f"{type(e).__name__}: {e}"[:300]}

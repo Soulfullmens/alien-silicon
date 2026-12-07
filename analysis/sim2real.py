@@ -55,6 +55,8 @@ def main() -> None:
     m.add_argument("--out", type=Path, required=True)
     m.add_argument("--task", default="w1", choices=("w1", "w2", "w3"))
     m.add_argument("--num-stages", type=int, default=1, help="1 matches the IR kernels (no pipelining)")
+    o = sub.add_parser("once", help="warm up, then launch each kernel exactly once (for Nsight Compute: ncu)")
+    o.add_argument("--task", default="w3", choices=("w3",))
     c = sub.add_parser("compare")
     c.add_argument("real", type=Path)
     c.add_argument("--chip", required=True)
@@ -63,6 +65,29 @@ def main() -> None:
     a = ap.parse_args()
 
     from aliensilicon.search import GEMM_TILES
+
+    if a.cmd == "once":
+        import numpy as np
+        import torch
+
+        from aliensilicon.tasks import TASKS
+        from backends.triton.gpuclock import warm_up
+        from backends.triton.lower import NP_DTYPE, compile_lowered, grid
+
+        t = TASKS["w3"]
+        dims, x = t.dims(W3_SHAPE) | W3_SHAPE, t.make_inputs("D1", 0, W3_SHAPE)
+        warm_up()
+        for i, (name, k) in enumerate(w3_kernels().items()):
+            args = []
+            for p in k.params:
+                v = k.values[p["value"]]
+                arr = x.get(p["name"], np.zeros(tuple(dims[d] if isinstance(d, str) else d for d in v.shape),
+                                                NP_DTYPE[v.dtype]))
+                args.append(torch.from_numpy(np.ascontiguousarray(arr)).cuda())
+            compile_lowered(k, dims)[grid(k, dims)](*args, num_warps=max(1, k.threads // 32))
+            torch.cuda.synchronize()
+            print(f"launch {i}: {name}", flush=True)
+        return
 
     if a.cmd == "measure":
         from backends.triton import measure, measure_softmax

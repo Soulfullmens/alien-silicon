@@ -1,0 +1,25 @@
+{
+ "source": "Colab free T4, 2026-12-07 run 2 (two-length chains; one clock record for all chains, no warm-up; the FMA chain ran first, during the ramp from the 300 MHz idle clock, so its implied 0.97 GHz is not the SM clock).",
+ "steps_ns": {
+  "fma": 4.117377900955744,
+  "load_l2": 203.5862325491117,
+  "load_dram": 313.82103961032743,
+  "reduce_16x64_4warps": 105.99004548645118,
+  "exp2_16x64_4warps": 44.05966938434545,
+  "dot_16x64x64_4warps": 815.4686145258673
+ },
+ "gpu_clock": {
+  "clock_samples": 109,
+  "sm_mhz": {
+   "mean": 1363.073394495413,
+   "min": 975.0,
+   "max": 1590.0
+  },
+  "power_w_max": 56.64,
+  "temp_c_max": 53.0,
+  "throttle_reasons": [
+   "0x0000000000000000"
+  ]
+ },
+ "idle_clock_before_run_mhz": 300
+}

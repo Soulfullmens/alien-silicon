@@ -14,7 +14,7 @@ from typing import Any
 import triton
 import triton.language as tl
 
-from .gpuclock import sampled
+from .gpuclock import sampled, steady, warm_up
 
 NUM_WARPS = 4  # 128 threads, as in the IR kernels
 
@@ -70,7 +70,8 @@ def measure_softmax(shape: dict[str, int], variants: list[tuple[int, int]]) -> d
     xd = x.double().cpu().numpy()
     ref = np.exp(xd - xd.max(1, keepdims=True))
     ref /= ref.sum(1, keepdims=True)
-    out = {"task": "w2", "device": torch.cuda.get_device_name(),
+    warm = warm_up()
+    out = {"task": "w2", "warm_up": warm, "device": torch.cuda.get_device_name(),
            "capability": list(torch.cuda.get_device_capability()), "triton": triton.__version__,
            "torch": torch.__version__, "shape": shape, "results": {}}
     for r, t in variants:
@@ -84,14 +85,18 @@ def measure_softmax(shape: dict[str, int], variants: list[tuple[int, int]]) -> d
             run()
             torch.cuda.synchronize()
             ok = check(y.cpu().numpy(), ref)
-            clock: dict[str, Any] = {}
-            with sampled(clock):
-                ms = triton.testing.do_bench(run, warmup=25, rep=100)
+            for _attempt in range(2):  # re-time once if the clock moved while timing
+                clock: dict[str, Any] = {}
+                with sampled(clock):
+                    ms = triton.testing.do_bench(run, warmup=25, rep=100)
+                if steady(clock) is not False:
+                    break
         except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
             out["results"][f"r{r}_t{t}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
             continue
         out["results"][f"r{r}_t{t}"] = {"ms": float(ms), "correct": bool(ok),
-                                        "gb_s": 4 * rows * cols / (ms * 1e-3) / 1e9, "gpu_clock": clock}
+                                        "gb_s": 4 * rows * cols / (ms * 1e-3) / 1e9, "gpu_clock": clock,
+                                        "clock_steady": steady(clock)}
     return out
 
 
@@ -149,7 +154,9 @@ def measure(shape: dict[str, int], tiles: list[tuple[int, int, int]], num_stages
     a = torch.rand(M, K, generator=g).half().cuda()
     b = torch.rand(K, N, generator=g).half().cuda()
     ref = a.double().cpu().numpy() @ b.double().cpu().numpy()
-    out = {"device": torch.cuda.get_device_name(), "capability": list(torch.cuda.get_device_capability()),
+    warm = warm_up()
+    out = {"warm_up": warm, "device": torch.cuda.get_device_name(),
+           "capability": list(torch.cuda.get_device_capability()),
            "triton": triton.__version__, "torch": torch.__version__, "shape": shape, "num_stages": num_stages,
            "results": {}}
     for bm, bn, bk in tiles:
@@ -163,13 +170,17 @@ def measure(shape: dict[str, int], tiles: list[tuple[int, int, int]], num_stages
             run()
             torch.cuda.synchronize()
             ok = check(c.cpu().numpy(), ref)
-            clock: dict[str, Any] = {}
-            with sampled(clock):
-                ms = triton.testing.do_bench(run, warmup=25, rep=100)
+            for _attempt in range(2):  # re-time once if the clock moved while timing
+                clock: dict[str, Any] = {}
+                with sampled(clock):
+                    ms = triton.testing.do_bench(run, warmup=25, rep=100)
+                if steady(clock) is not False:
+                    break
         except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
             out["results"][f"{bm}x{bn}x{bk}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
             continue
         out["results"][f"{bm}x{bn}x{bk}"] = {"ms": float(ms), "correct": bool(ok),
-                                             "tflops": 2 * M * N * K / (ms * 1e-3) / 1e12, "gpu_clock": clock}
+                                             "tflops": 2 * M * N * K / (ms * 1e-3) / 1e12, "gpu_clock": clock,
+                                             "clock_steady": steady(clock)}
     np.seterr(all="warn")
     return out

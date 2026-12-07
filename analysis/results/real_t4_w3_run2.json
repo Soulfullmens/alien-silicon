@@ -1,0 +1,91 @@
+{
+ "task": "w3",
+ "shape": {
+  "seq": 4096
+ },
+ "device": "Tesla T4",
+ "capability": [
+  7,
+  5
+ ],
+ "source": "Colab free T4, 2026-12-07 run 2; summary pasted by the project owner (ms rounded to 0.01, SM clock sampled with nvidia-smi). No warm-up yet: q16_k32 was timed while the clock ramped from idle (mean 793 MHz) and is excluded from conclusions.",
+ "results": {
+  "q16_k32": {
+   "ms": 16.25,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 792.8571428571429,
+     "min": 585.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": false
+  },
+  "q16_k64": {
+   "ms": 9.51,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1590.0,
+     "min": 1590.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": true
+  },
+  "q32_k32": {
+   "ms": 9.7,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1590.0,
+     "min": 1590.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": true
+  },
+  "q32_k64": {
+   "ms": 9.58,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1590.0,
+     "min": 1590.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": true
+  },
+  "q64_k32": {
+   "ms": 9.9,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1590.0,
+     "min": 1590.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": true
+  },
+  "q64_k64": {
+   "ms": 8.74,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1581.0,
+     "min": 1575.0,
+     "max": 1590.0
+    }
+   },
+   "clock_steady": true
+  },
+  "online": {
+   "ms": 19.07,
+   "gpu_clock": {
+    "sm_mhz": {
+     "mean": 1562.5,
+     "min": 1560.0,
+     "max": 1575.0
+    }
+   },
+   "clock_steady": true
+  }
+ }
+}

@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · GPU warm-up; a measurement artifact withdrawn
+
+1. Run 2 showed the T4 idling at 300 MHz (P8) and ramping to 1,590 MHz. `q16_k32`, timed first in both W3 runs, ran at a mean 793 MHz: its "slowest" result was an artifact, now withdrawn; so is the 0.47 GHz clock inferred from run 1.
+2. Every GPU measurement now warms the GPU up (`gpuclock.warm_up`) and re-times a kernel once if its clock was not within 10% of its maximum while timed (`clock_steady` in the record). Microbenchmarks record the clock per chain.
+3. Confirmed at full clock: the online-softmax kernel is 2.2× slower than the best W3 family kernel on a T4 through Triton.
+4. `sim2real.py once --task w3` launches each kernel exactly once, for NVIDIA Nsight Compute.
+
 ## 2026-12-07 · Real clock recorded with every GPU measurement
 
 1. First microbenchmark run (`analysis/results/microbench_t4_run1.json`): the free Colab T4 ran at ~0.47 GHz, not the 1.5 GHz in our profiles. Two independent checks agree: the 4-cycle dependent FMA (0.476 GHz) and the FMA-path 16×64×64 dot, which cannot beat 1,024 cycles at 64 FMA/clk/SM (0.465 GHz). exp2 on a 16×64 tile took 58 cycles (64 expected at 16/clk). This alone accounts for about 3× of the attention timing error.
