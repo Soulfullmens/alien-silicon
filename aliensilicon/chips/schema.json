@@ -112,6 +112,7 @@
       }
     },
     "notes": {"type": "string"},
+    "ptx_arch": {"enum": [75, 80, 86, 89, 90], "description": "NVIDIA target whose compiler (ptxas) reports registers and spills for compiler-in-the-loop timing; default 80"},
     "generator": {
       "type": "object", "additionalProperties": false,
       "required": ["version", "base", "odd_features"],

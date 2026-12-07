@@ -2,6 +2,14 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · General IR → Triton lowering, compiler in the judge
+
+1. **`backends/triton/lower.py` lowers any kernel** (not only the search families), specialized to concrete dims; tiles padded to powers of two with identity masking before reductions and `mma`. Verified on all 46 kernels we have through Triton's CPU interpreter against the float64 reference; tests confirm the check fails on broken lowerings.
+2. **Security:** lowered source contains only integers, finite floats and fixed names. Crafted IR (string or NaN literals, code in names) is rejected or never reaches the source (red team C7).
+3. **Judge `compiler=True`:** registers and spills from ptxas for the lowered kernel, under the chip's own register limit via Triton's `maxnreg` (ptxas silently ignored `-maxrregcount` on Triton's PTX; caught by a test). Chip profiles gain an optional `ptx_arch`. Off by default: it needs Triton and adds a compile per judgment.
+4. **Real-T4 regression now uses the generic lowering:** ρ = 0.939 (hand-written GEMM lowering: 0.942).
+5. **`aliensilicon lower`** writes a runnable Triton file for any kernel.
+
 ## 2026-12-06 · First real-hardware calibration (free Colab T4)
 
 1. **Data committed** (`analysis/results/real_t4_w1.json`, `real_t4_w2.json`) and pinned by `tests/test_sim2real.py`.

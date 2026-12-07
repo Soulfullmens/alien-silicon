@@ -29,18 +29,20 @@ def test_softmax_on_a_real_t4_ranking_and_absolute_time():
 
 
 def test_gemm_on_a_real_t4_with_compiler_register_reports():
-    """27 GEMM tilings through Triton on a T4 (FMA path): with ptxas's register/spill report, the simulator's
-    ranking matches the measured one (rho 0.94, Gate G2). Without it, rho was 0.45: spills decide this GPU."""
+    """27 GEMM tilings through Triton on a T4 (FMA path): with ptxas's register/spill report for the
+    *generic* IR -> Triton lowering, the simulator's ranking matches the measured one (rho 0.94, Gate G2).
+    Without it, rho was 0.45: spills decide this GPU."""
     pytest.importorskip("triton")
     from aliensilicon.cost import estimate
     from aliensilicon.search import GEMM_TILES, gemm_dims, gemm_variant, tile_name
-    from backends.triton import ptxas_resources
+    from backends.triton.lower import ptxas_resources
 
     real = _real("real_t4_w1.json")
     chip, shape = load_chip("t4-triton"), real["shape"]
     names, sim, ms = [], [], []
     for t in GEMM_TILES:
-        r = estimate(gemm_variant(*t), chip, gemm_dims(shape, *t), compiled=ptxas_resources(*t, arch=75))
+        k, d = gemm_variant(*t), gemm_dims(shape, *t)
+        r = estimate(k, chip, d, compiled=ptxas_resources(k, d, arch=75))
         names.append(tile_name(*t))
         sim.append(r["kernel_cycles"])
         ms.append(real["results"][tile_name(*t)]["ms"])

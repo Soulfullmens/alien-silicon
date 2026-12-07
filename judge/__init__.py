@@ -43,10 +43,14 @@ def provenance() -> dict[str, Any]:
 
 
 def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | None = None,
-             mma_k_chunk: int | None = None, chip: dict[str, Any] | None = None) -> dict[str, Any]:
+             mma_k_chunk: int | None = None, chip: dict[str, Any] | None = None,
+             compiler: bool = False) -> dict[str, Any]:
     """Judge one submission (DSL source with exactly one kernel). Never raises on bad input.
 
-    Explicit `mufu_ulp_error` / `mma_k_chunk` override the chip's values.
+    Explicit `mufu_ulp_error` / `mma_k_chunk` override the chip's values. `compiler=True` (needs Triton)
+    lowers the kernel to Triton and takes registers and spills from ptxas under the chip's register
+    limit (compiler in the loop: on a real T4 it lifted the GEMM ranking from rho 0.45 to 0.94). Kernels
+    the lowering does not support fall back to the model; the record says which was used.
     """
     from aliensilicon.chips import chip_sha256, numerics
     from aliensilicon.cost import CostError, check_fits, estimate
@@ -91,7 +95,11 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | N
     if not passed(tests):
         return {**record, "stage": "tests"}
     if chip:
-        cost = estimate(kernel, chip, task.dims(task.timed) | task.timed)
+        dims = task.dims(task.timed) | task.timed
+        compiled = None
+        if compiler:
+            compiled, record["compiler"] = _compiler_resources(kernel, chip, dims)
+        cost = estimate(kernel, chip, dims, compiled=compiled)
         phys = physics_check(cost["kernel_cycles"], task, chip, task.timed)
         record.update(cycles=cost["cycles"], kernel_cycles=cost["kernel_cycles"], timing_shape=task.timed,
                       cost=cost, physics=phys)
@@ -99,3 +107,19 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | N
             return {**record, "stage": "physics", "detail": f"{cost['kernel_cycles']:.0f} kernel cycles is below "
                                                             f"the memory lower bound {phys['lb_mem']:.0f}"}
     return {**record, "stage": "done", "correct": True}
+
+
+def _compiler_resources(kernel: Any, chip: dict[str, Any], dims: dict[str, int]) -> tuple[Any, dict[str, Any]]:
+    """(resources for cost.estimate or None, what happened). The IR was built in the sandbox and replayed
+    by ir_check; backends.triton.lower writes only numbers and fixed names into the generated source."""
+    try:
+        from backends.triton.lower import NotLowerable, ptxas_resources
+    except ImportError:
+        return None, {"used": False, "reason": "triton is not installed"}
+    try:
+        res = ptxas_resources(kernel, dims, arch=chip.get("ptx_arch", 80), max_regs=chip["max_regs_per_thread"])
+    except NotLowerable as e:
+        return None, {"used": False, "reason": f"not lowerable: {e}"}
+    except Exception as e:  # noqa: BLE001 - a compiler failure falls back to the model, never crashes the judge
+        return None, {"used": False, "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+    return res, {"used": True, **res}

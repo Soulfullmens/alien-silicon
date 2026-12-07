@@ -77,12 +77,14 @@ def main() -> None:
     elif a.compiler:
         from aliensilicon.cost import estimate
         from aliensilicon.search import GEMM_TILES, gemm_dims, gemm_variant, tile_name
-        from backends.triton import ptxas_resources
+        from backends.triton.lower import ptxas_resources
 
         arch = int("".join(map(str, real["capability"])))
         chip = load_chip(a.chip)
-        sim = {tile_name(*t): estimate(gemm_variant(*t), chip, gemm_dims(shape, *t),
-                                       compiled=ptxas_resources(*t, arch=arch))["kernel_cycles"] for t in GEMM_TILES}
+        sim = {}
+        for t in GEMM_TILES:
+            k, d = gemm_variant(*t), gemm_dims(shape, *t)
+            sim[tile_name(*t)] = estimate(k, chip, d, compiled=ptxas_resources(k, d, arch=arch))["kernel_cycles"]
     else:
         sim = sweep(load_chip(a.chip), shape)
     ok = {t: v["ms"] for t, v in real["results"].items() if v.get("correct")}

@@ -147,3 +147,7 @@ What it exposed: reductions dominated simulated attention time. Two causes:
 What the GEMM failure taught us: through Triton the T4 has no tensor-core path, every operand lives in registers, and the measured ranking follows the real compiler's spill bytes (ρ = 0.96 on their own). No static model predicts the compiler's register allocation that well (it even dropped to 64 registers for the largest tiles). So the simulator now takes registers and spills from NVIDIA's `ptxas` (bundled with Triton, no GPU needed) when a kernel has a real lowering: **compiler in the loop**. Kernels without a lowering still use the model. The next step that makes this cover agent kernels is a general IR → Triton lowering.
 
 Still unmeasured: tensor cores (needs sm_80+), and attention.
+
+## 12. Every kernel is now real GPU code (2026-12-07)
+
+`backends/triton/lower.py` turns any kernel in the DSL into a Triton kernel, so agent kernels, family variants and discoveries all run on real GPUs (`aliensilicon lower`). All 46 kernels we have run correctly after lowering. The judge can take registers and spills for any lowered kernel from the real compiler under the chip's register limit (`compiler=True`), the mechanism that lifted the real-T4 GEMM ranking from ρ 0.45 to 0.94. Next: lower agent submissions in the leaderboard runs and time the best ones on a free T4.

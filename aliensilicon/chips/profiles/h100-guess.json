@@ -90,5 +90,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "H100 SXM5 (sm_90): 132 SMs at 1.83 GHz; 989 TFLOPS dense FP16 = 4096 flop/clk/SM; 3.35 TB/s = 1831 B/clk; ridge 295. Public-spec guess: SM count, boost clock, tensor/FP32 rates, DRAM bandwidth, SMEM and L2 sizes from the vendor whitepaper/datasheet (realism.json). L2 bandwidth, latencies and launch overhead are guesses until analysis/sim2real.py calibrates them."
+  "notes": "H100 SXM5 (sm_90): 132 SMs at 1.83 GHz; 989 TFLOPS dense FP16 = 4096 flop/clk/SM; 3.35 TB/s = 1831 B/clk; ridge 295. Public-spec guess: SM count, boost clock, tensor/FP32 rates, DRAM bandwidth, SMEM and L2 sizes from the vendor whitepaper/datasheet (realism.json). L2 bandwidth, latencies and launch overhead are guesses until analysis/sim2real.py calibrates them.",
+  "ptx_arch": 90
 }

@@ -128,7 +128,8 @@ L0 Hardware   chip JSON schema · profiles · alien chip generator              
 | Chip profiles for A100, L4 and H100 from vendor specs; generator realism bounds from 6 cited accelerators | `aliensilicon/chips/` |
 | LLM agent runner: any OpenAI-compatible endpoint, §18 session protocol, no-hints prompt, budget guard, transcripts | `agent/` |
 | Real-T4 measurements, `t4-cal` profile, compiler-in-the-loop register/spill data from ptxas | `analysis/results/`, `backends/triton/` |
-| 308 tests, CI on Python 3.11 and 3.12 | `tests/` |
+| IR → Triton lowering for any kernel (`aliensilicon lower`), compiler-in-the-loop judging | `backends/triton/` |
+| 361 tests, CI on Python 3.11 and 3.12 | `tests/` |
 
 Next: the cycle-level list scheduler with bank conflicts, latency and async pipelining (cost model v2, Weeks 4–5). Then hand-written FlashAttention-style kernels to validate the simulator (Gate 1), and calibration on a real T4 (Gate 2). The full plan is in [`docs/master_plan.md`](docs/master_plan.md); where we fit in the field and what we build next is in [`docs/strategy.md`](docs/strategy.md).
 

@@ -90,5 +90,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "T4 calibrated on real hardware (Colab Tesla T4, 2026-12-06, analysis/results/real_t4_*.json). gmem_bw set to the measured 248 GB/s (softmax at 8192x2048; 78% of the 320 GB/s peak). Everything else as t4-guess until more measurements exist. Through Triton the T4 has no tensor-core path: use t4-triton for GEMMs measured that way."
+  "notes": "T4 calibrated on real hardware (Colab Tesla T4, 2026-12-06, analysis/results/real_t4_*.json). gmem_bw set to the measured 248 GB/s (softmax at 8192x2048; 78% of the 320 GB/s peak). Everything else as t4-guess until more measurements exist. Through Triton the T4 has no tensor-core path: use t4-triton for GEMMs measured that way.",
+  "ptx_arch": 75
 }

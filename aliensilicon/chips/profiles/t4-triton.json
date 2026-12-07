@@ -90,5 +90,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "T4 as Triton 3.x actually runs it: tl.dot on sm_75 compiles to scalar f32 FMAs, no tensor-core mma.sync (verified with the Triton compiler, tests/test_triton_backend.py). Same as t4-guess except the MMA unit takes no f16, so the cost model charges every f16 matmul to the FMA pipe (flag mma_fallback). Use it to compare against GEMM timings measured through Triton on a free Colab/Kaggle T4. Bandwidth calibrated as t4-cal (measured 248 GB/s)."
+  "notes": "T4 as Triton 3.x actually runs it: tl.dot on sm_75 compiles to scalar f32 FMAs, no tensor-core mma.sync (verified with the Triton compiler, tests/test_triton_backend.py). Same as t4-guess except the MMA unit takes no f16, so the cost model charges every f16 matmul to the FMA pipe (flag mma_fallback). Use it to compare against GEMM timings measured through Triton on a free Colab/Kaggle T4. Bandwidth calibrated as t4-cal (measured 248 GB/s).",
+  "ptx_arch": 75
 }

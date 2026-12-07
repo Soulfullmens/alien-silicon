@@ -90,5 +90,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "T4-like starting guess from public specs (master plan 10.1). Replaced by t4-cal after Week 10 calibration. k_chunk 8 = one m16n8k8 HMMA per accumulator rounding (guess, to be measured)."
+  "notes": "T4-like starting guess from public specs (master plan 10.1). Replaced by t4-cal after Week 10 calibration. k_chunk 8 = one m16n8k8 HMMA per accumulator rounding (guess, to be measured).",
+  "ptx_arch": 75
 }

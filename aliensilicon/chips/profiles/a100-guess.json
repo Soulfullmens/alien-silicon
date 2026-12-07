@@ -85,5 +85,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "A100 80GB SXM (sm_80): 108 SMs at 1.41 GHz; 312 TFLOPS dense FP16 = 2048 flop/clk/SM; 2039 GB/s = 1446 B/clk; ridge 153. Public-spec guess: SM count, boost clock, tensor/FP32 rates, DRAM bandwidth, SMEM and L2 sizes from the vendor whitepaper/datasheet (realism.json). L2 bandwidth, latencies and launch overhead are guesses until analysis/sim2real.py calibrates them."
+  "notes": "A100 80GB SXM (sm_80): 108 SMs at 1.41 GHz; 312 TFLOPS dense FP16 = 2048 flop/clk/SM; 2039 GB/s = 1446 B/clk; ridge 153. Public-spec guess: SM count, boost clock, tensor/FP32 rates, DRAM bandwidth, SMEM and L2 sizes from the vendor whitepaper/datasheet (realism.json). L2 bandwidth, latencies and launch overhead are guesses until analysis/sim2real.py calibrates them.",
+  "ptx_arch": 80
 }

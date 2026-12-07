@@ -31,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--task", required=True)
     pr.add_argument("--chip", default="t4-guess")
     pr.add_argument("--json", action="store_true")
+    lw = sub.add_parser("lower", help="translate a kernel to a runnable Triton file (real GPUs)")
+    lw.add_argument("kernel", type=Path)
+    lw.add_argument("--task", required=True)
+    lw.add_argument("--out", type=Path, required=True, help="output .py file")
     ch = sub.add_parser("chips", help="chip profiles")
     ch_sub = ch.add_subparsers(dest="chips_cmd", required=True)
     ch_sub.add_parser("list", help="list built-in profiles")
@@ -114,11 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         p.error(f"unknown task {a.task!r}; choose from {', '.join(TASKS)}")
     task = TASKS[a.task]
     try:
-        chip = load_chip(a.chip) if a.chip else None
+        chip = load_chip(a.chip) if getattr(a, "chip", None) else None
     except ChipError as e:
         p.error(str(e))
     if a.cmd == "profile":
         return _profile(a, task, chip)
+    if a.cmd == "lower":
+        return _lower(a, task)
 
     from judge import evaluate
 
@@ -182,6 +188,33 @@ def _bench_run(a: argparse.Namespace) -> int:
     for e in s["errors"]:
         print(f"  ERROR {e['chip']} {e['task']}: {e['error']}")
     return 0 if not s["errors"] else 1
+
+
+def _lower(a: argparse.Namespace, task: Any) -> int:
+    from backends.triton.lower import NotLowerable, grid, lower
+    from judge.sandbox import build_in_sandbox
+    from judge.static_check import Rejected
+
+    try:
+        kernels = list(build_in_sandbox(a.kernel.read_text()).values())
+    except Rejected as e:
+        print(f"REJECTED  (stage: static)\n  {e}")
+        return 1
+    if len(kernels) != 1:
+        print(f"REJECTED  (stage: static)\n  expected exactly one kernel, got {len(kernels)}")
+        return 1
+    k, dims = kernels[0], task.dims(task.timed) | task.timed
+    try:
+        src = lower(k, dims)
+    except NotLowerable as e:
+        print(f"NOT LOWERABLE: {e}")
+        return 1
+    params = ", ".join(p["name"] for p in k.params)
+    a.out.write_text(f"# Lowered from {a.kernel.name} for task {task.id} at {_shape(task.timed)}.\n"
+                     f"# Launch: kernel[{grid(k, dims)}]({params}, num_warps={max(1, k.threads // 32)}),\n"
+                     f"# with contiguous torch tensors in that order.\n" + src)
+    print(f"wrote {a.out} (grid {grid(k, dims)}, {max(1, k.threads // 32)} warps)")
+    return 0
 
 
 def _shape(s: dict[str, int]) -> str:
