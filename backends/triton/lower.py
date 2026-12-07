@@ -370,7 +370,12 @@ def measure(kernels: dict[str, Kernel], task: Any, shape: dict[str, int], device
             ok = all(check(res[n], ref[n]) for n in task.outputs)
             entry: dict[str, Any] = {"correct": bool(ok)}
             if time_it:
-                entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
+                from .gpuclock import sampled
+
+                clock: dict[str, Any] = {}
+                with sampled(clock):
+                    entry["ms"] = float(triton.testing.do_bench(go, warmup=25, rep=100))
+                entry["gpu_clock"] = clock
             out["results"][name] = entry
         except Exception as e:  # noqa: BLE001 - one kernel failing to lower or run is a result, not a crash
             out["results"][name] = {"error": f"{type(e).__name__}: {e}"[:300]}

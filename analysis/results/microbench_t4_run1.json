@@ -1,0 +1,20 @@
+{
+ "n_steps": 4096,
+ "triton": "3.8.0",
+ "torch": "2.14.1+cu130",
+ "device": "Tesla T4",
+ "capability": [
+  7,
+  5
+ ],
+ "steps_ns": {
+  "fma": 8.401867423189533,
+  "load_l2": 444.48242442740593,
+  "load_dram": 535.648993848424,
+  "reduce_16x64_4warps": 290.4542405823512,
+  "exp2_16x64_4warps": 121.86900979334798,
+  "dot_16x64x64_4warps": 2200.970717240125
+ },
+ "clock_ghz_from_fma": 0.4760846367272852,
+ "note": "First run, 2026-12-07, free Colab T4. Single-length chains (launch overhead not removed) and no clock logging; superseded by runs with nvidia-smi clock sampling. The FMA-derived clock (0.476 GHz) agrees with the 16x64x64 FMA-path dot's throughput bound (1024 cycles at 64 FMA/clk/SM -> 0.465 GHz)."
+}

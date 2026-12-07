@@ -14,6 +14,8 @@ from typing import Any
 import triton
 import triton.language as tl
 
+from .gpuclock import sampled
+
 NUM_WARPS = 4  # 128 threads, as in the IR kernels
 
 
@@ -82,12 +84,14 @@ def measure_softmax(shape: dict[str, int], variants: list[tuple[int, int]]) -> d
             run()
             torch.cuda.synchronize()
             ok = check(y.cpu().numpy(), ref)
-            ms = triton.testing.do_bench(run, warmup=25, rep=100)
+            clock: dict[str, Any] = {}
+            with sampled(clock):
+                ms = triton.testing.do_bench(run, warmup=25, rep=100)
         except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
             out["results"][f"r{r}_t{t}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
             continue
         out["results"][f"r{r}_t{t}"] = {"ms": float(ms), "correct": bool(ok),
-                                        "gb_s": 4 * rows * cols / (ms * 1e-3) / 1e9}
+                                        "gb_s": 4 * rows * cols / (ms * 1e-3) / 1e9, "gpu_clock": clock}
     return out
 
 
@@ -159,11 +163,13 @@ def measure(shape: dict[str, int], tiles: list[tuple[int, int, int]], num_stages
             run()
             torch.cuda.synchronize()
             ok = check(c.cpu().numpy(), ref)
-            ms = triton.testing.do_bench(run, warmup=25, rep=100)
+            clock: dict[str, Any] = {}
+            with sampled(clock):
+                ms = triton.testing.do_bench(run, warmup=25, rep=100)
         except Exception as e:  # noqa: BLE001 - a variant that does not fit the GPU is a result, not a crash
             out["results"][f"{bm}x{bn}x{bk}"] = {"error": f"{type(e).__name__}: {e}"[:200]}
             continue
         out["results"][f"{bm}x{bn}x{bk}"] = {"ms": float(ms), "correct": bool(ok),
-                                             "tflops": 2 * M * N * K / (ms * 1e-3) / 1e12}
+                                             "tflops": 2 * M * N * K / (ms * 1e-3) / 1e12, "gpu_clock": clock}
     np.seterr(all="warn")
     return out

@@ -57,3 +57,15 @@ def test_reduce_model_matches_the_shuffles_triton_emits():
         shuffles, cross_warp = reduce_structure((r, 2048), 1, t, 32)
         assert k.asm["ptx"].count("shfl.sync") == 2 * shuffles // (t // 32), (r, t)
         assert cross_warp
+
+
+def test_gpu_clock_summary():
+    from backends.triton.gpuclock import _summarize, sampled
+
+    rec = {}
+    with sampled(rec):
+        pass
+    assert "sm_mhz" in rec  # None without a GPU, never an exception
+    s = _summarize([["480", "5000", "35.1", "61", "0x4"], ["1590", "5000", "69.9", "70", "0x0"], ["N/A"] * 5])
+    assert s["sm_mhz"] == {"mean": 1035.0, "min": 480.0, "max": 1590.0}
+    assert s["throttle_reasons"] == ["0x0", "0x4", "N/A"]

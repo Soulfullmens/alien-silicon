@@ -66,39 +66,51 @@ def run_all(device: str = "cuda", n: int = N_STEPS, time_it: bool = True) -> dic
     import numpy as np
     import torch
 
-    def bench(fn) -> float | None:
-        fn()
+    from .gpuclock import sampled
+
+    def bench(make) -> float | None:
+        """ns per step from two chain lengths (n and 2n): the difference cancels launch overhead."""
+        short, long_ = make(n), make(2 * n)
+        short()
+        long_()
         if not time_it:
             return None
         torch.cuda.synchronize()
-        return float(triton.testing.do_bench(fn, warmup=5, rep=50))
+        t1 = triton.testing.do_bench(short, warmup=5, rep=50)
+        t2 = triton.testing.do_bench(long_, warmup=5, rep=50)
+        return float(t2 - t1) * 1e6 / n  # ms difference over n extra steps, in ns
 
     out: dict[str, Any] = {"n_steps": n, "triton": triton.__version__, "torch": torch.__version__, "steps_ns": {}}
     if device == "cuda":
         out["device"] = torch.cuda.get_device_name()
         out["capability"] = list(torch.cuda.get_device_capability())
 
-    def record(name: str, ms: float | None, warps: int) -> None:
-        out["steps_ns"][name] = None if ms is None else ms * 1e6 / n
+    def record(name: str, ns: float | None, warps: int) -> None:
+        out["steps_ns"][name] = ns
         out.setdefault("num_warps", {})[name] = warps
 
     x = torch.ones(1, device=device)
-    record("fma", bench(lambda: fma_chain[(1,)](x, N=n, num_warps=1)), 1)
-    rng = np.random.default_rng(0)
-    for label, elems in (("load_l2", 1 << 16), ("load_dram", 1 << 24)):  # 256 KB fits L2; 64 MB does not
-        perm = rng.permutation(elems).astype(np.int32)
-        nxt = np.empty(elems, np.int32)
-        nxt[perm] = np.roll(perm, -1)  # one random cycle through every element
-        p = torch.from_numpy(nxt).to(device)
-        o = torch.zeros(1, dtype=torch.int32, device=device)
-        record(label, bench(lambda p=p, o=o: load_chain[(1,)](p, o, N=n, num_warps=1)), 1)
-    tile = torch.rand(16, 64, device=device)
-    record("reduce_16x64_4warps", bench(lambda: reduce_chain[(1,)](tile, N=n, R=16, C=64, num_warps=4)), 4)
-    record("exp2_16x64_4warps", bench(lambda: exp_chain[(1,)](tile, N=n, R=16, C=64, num_warps=4)), 4)
-    a = torch.rand(16, 64, device=device).half()
-    b = torch.rand(64, 64, device=device).half()
-    c = torch.empty(16, 64, device=device)
-    record("dot_16x64x64_4warps", bench(lambda: dot_chain[(1,)](a, b, c, N=n, M=16, K=64, NN=64, num_warps=4)), 4)
+    clock: dict[str, Any] = {}
+    with sampled(clock):
+        record("fma", bench(lambda m: lambda: fma_chain[(1,)](x, N=m, num_warps=1)), 1)
+        rng = np.random.default_rng(0)
+        for label, elems in (("load_l2", 1 << 16), ("load_dram", 1 << 24)):  # 256 KB fits L2; 64 MB does not
+            perm = rng.permutation(elems).astype(np.int32)
+            nxt = np.empty(elems, np.int32)
+            nxt[perm] = np.roll(perm, -1)  # one random cycle through every element
+            p = torch.from_numpy(nxt).to(device)
+            o = torch.zeros(1, dtype=torch.int32, device=device)
+            record(label, bench(lambda m, p=p, o=o: lambda: load_chain[(1,)](p, o, N=m, num_warps=1)), 1)
+        tile = torch.rand(16, 64, device=device)
+        record("reduce_16x64_4warps", bench(lambda m: lambda: reduce_chain[(1,)](tile, N=m, R=16, C=64,
+                                                                                  num_warps=4)), 4)
+        record("exp2_16x64_4warps", bench(lambda m: lambda: exp_chain[(1,)](tile, N=m, R=16, C=64, num_warps=4)), 4)
+        a = torch.rand(16, 64, device=device).half()
+        b = torch.rand(64, 64, device=device).half()
+        c = torch.empty(16, 64, device=device)
+        record("dot_16x64x64_4warps", bench(lambda m: lambda: dot_chain[(1,)](a, b, c, N=m, M=16, K=64, NN=64,
+                                                                              num_warps=4)), 4)
+    out["gpu_clock"] = clock
     fma_ns = out["steps_ns"]["fma"]
     if fma_ns:
         ghz = 4.0 / fma_ns

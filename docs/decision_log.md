@@ -2,6 +2,12 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-07 · Real clock recorded with every GPU measurement
+
+1. First microbenchmark run (`analysis/results/microbench_t4_run1.json`): the free Colab T4 ran at ~0.47 GHz, not the 1.5 GHz in our profiles. Two independent checks agree: the 4-cycle dependent FMA (0.476 GHz) and the FMA-path 16×64×64 dot, which cannot beat 1,024 cycles at 64 FMA/clk/SM (0.465 GHz). exp2 on a 16×64 tile took 58 cycles (64 expected at 16/clk). This alone accounts for about 3× of the attention timing error.
+2. Every GPU measurement now samples `nvidia-smi` (SM clock, power, temperature, throttle reasons) while it runs (`backends/triton/gpuclock.py`), so time converts to cycles with the clock actually used.
+3. Microbenchmarks time two chain lengths and use the difference, which cancels launch overhead.
+
 ## 2026-12-07 · Attention on a real T4: the prediction failed
 
 1. Measured on a free T4: online-softmax kernel 0.47× the best W3 family kernel; predictions (committed first) were 1.67× (model) and 0.98× (model + ptxas). Ranking ρ −0.39 / −0.71. Recorded as a failure of cost model v1 on latency-bound kernels, not tuned away.
