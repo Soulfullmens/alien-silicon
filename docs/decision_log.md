@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-16 · Run 5: two counters explain the W3 cycles; the simulator misses both
+
+1. Nsight Compute counters for the 7 W3 kernels (`analysis/results/ncu_t4_w3_run5.json`). With no fitted parameters, `cycles ≈ 2·(shared-memory wavefronts per SM) + spill bytes / DRAM bytes per cycle` is within 9.5% on average (−16% to +6%), Spearman 0.61 (`analysis/counter_model.py`). The middle four kernels are within 11% of each other, so the ranking among them is noisy.
+2. The current simulator (prediction committed 2026-12-07) is 4–12× too optimistic and ranks them wrongly (ρ −0.04 model only, −0.29 with the offline ptxas registers).
+3. What it misses: **bank conflicts** are 61–79% of all shared-memory wavefronts in every kernel (the FMA-path dot reads operands with a conflicting layout), and **spills**: the online kernel moves 4.5 GB of local memory, almost all of it to DRAM (65% DRAM throughput ≈ the spill bytes), which is 64% of its cycles.
+4. Cost model v2 therefore has two concrete targets: predict shared wavefronts including conflicts from the IR and Triton's layout, and predict spill bytes from the *launched* kernel's spill count. The counter model above is the ceiling to check against.
+
 ## 2026-12-07 · Run 4: where the W3 cycles go (Nsight Compute)
 
 1. Timings are now reliable: 3 shuffled rounds, spread ≤ 1.02 for every kernel except `q64_k32` (one round at 900 MHz). `q16_k32` (16.1 ms) really is slow; the online kernel (18.9 ms) is 2.1× slower than the best family kernel `q64_k64` (8.8 ms). Data: `analysis/results/real_t4_w3_run4.json`.

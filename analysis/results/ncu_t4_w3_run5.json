@@ -1,0 +1,16 @@
+{
+ "task": "w3",
+ "shape": {"seq": 4096},
+ "device": "Tesla T4",
+ "source": "Colab free T4, 2026-12-16 run 5: Nsight Compute, one launch per W3 kernel (ncu ids 17-23; ids 0-16 are input setup and reference kernels), SM locked at 585 MHz. Extra counters from analysis/ncu_summary.py --metrics. Pasted by the project owner.",
+ "columns": ["elapsed_cycles", "regs", "smem_wavefronts", "smem_bank_conflicts", "local_ld_bytes", "local_st_bytes", "inst_executed", "l1tex_pct", "dram_pct", "mem_pct"],
+ "kernels": {
+  "q16_k32": [25742296, 168, 465340532, 360921716, 131072, 131072, 196224000, 91.27, 0.01, 45.63],
+  "q16_k64": [15174730, 255, 265063838, 185515934, 495284864, 329908224, 197565440, 90.97, 0.17, 45.48],
+  "q32_k32": [14145451, 202, 250274560, 180363264, 0, 0, 175200768, 89.31, 0.03, 44.66],
+  "q32_k64": [15304021, 255, 237607461, 180949797, 294233600, 228392960, 171251712, 79.73, 0.62, 39.86],
+  "q64_k32": [15732276, 255, 241551573, 191448149, 386570112, 320241664, 168433152, 78.90, 0.49, 39.45],
+  "q64_k64": [9767755, 255, 128700268, 91319276, 781834624, 717029376, 170500864, 72.64, 19.59, 36.31],
+  "online":  [12849816, 64, 106058455, 64653527, 2273434496, 2242510848, 131900416, 57.20, 65.19, 65.19]
+ }
+}
