@@ -15,8 +15,8 @@
   "smem_per_cta_max_bytes": 49152,
   "smem_banks": 32,
   "smem_bank_width_bytes": 4,
-  "smem_read_bw_bytes_per_clk_per_sm": 128,
-  "smem_write_bw_bytes_per_clk_per_sm": 128,
+  "smem_read_bw_bytes_per_clk_per_sm": 64,
+  "smem_write_bw_bytes_per_clk_per_sm": 64,
   "l2_bytes": 4194304,
   "l2_bw_bytes_per_clk": 1024,
   "gmem_bw_bytes_per_clk": 165.33,
@@ -90,6 +90,6 @@
     "overlap_base": 0.25,
     "overlap_per_occupancy": 0.75
   },
-  "notes": "T4 as Triton 3.x actually runs it: tl.dot on sm_75 compiles to scalar f32 FMAs, no tensor-core mma.sync (verified with the Triton compiler, tests/test_triton_backend.py). Same as t4-guess except the MMA unit takes no f16, so the cost model charges every f16 matmul to the FMA pipe (flag mma_fallback). Use it to compare against GEMM timings measured through Triton on a free Colab/Kaggle T4. Bandwidth calibrated as t4-cal (measured 248 GB/s).",
+  "notes": "T4 as Triton 3.x actually runs it: tl.dot on sm_75 compiles to scalar f32 FMAs, no tensor-core mma.sync (verified with the Triton compiler, tests/test_triton_backend.py). Same as t4-guess except the MMA unit takes no f16, so the cost model charges every f16 matmul to the FMA pipe (flag mma_fallback). Use it to compare against GEMM timings measured through Triton on a free Colab/Kaggle T4. Bandwidth calibrated as t4-cal (measured 248 GB/s). Shared memory 64 B/clk/SM: Nsight Compute on the T4 shows 2 cycles per 128-byte wavefront at peak (run 5), and Jia et al. 2019 (arXiv 1903.07486) measured 58.8 B/clk/SM.",
   "ptx_arch": 75
 }

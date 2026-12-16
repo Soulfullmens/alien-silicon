@@ -56,3 +56,12 @@ def test_ptxas_reports_spills_where_the_t4_was_slow():
     fast, slow = ptxas_resources(64, 64, 16, arch=75), ptxas_resources(128, 128, 16, arch=75)
     assert fast["spill_bytes"] == 0 and fast["regs"] <= 255  # 4.8 ms on the T4
     assert slow["spill_bytes"] > 10_000  # 330 ms on the T4
+
+
+def test_cost_v2_ranks_held_out_gemms_on_a_real_t4():
+    """Cost model v2 (counts from the compiled SASS, rates from the chip) was built from W3 attention counters
+    only. On the 27 held-out GEMM tilings it ranks the measured T4 times with rho 0.98."""
+    pytest.importorskip("triton")
+    from analysis.cost_v2 import w1
+
+    assert w1(load_chip("t4-triton"))["v2"]["spearman"] >= 0.95

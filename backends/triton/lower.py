@@ -3,6 +3,7 @@
     src = lower(kernel, dims)                       # Triton source, specialized to these dims
     out = run(kernel, inputs, dims, device="cpu")   # TRITON_INTERPRET=1 on CPU, or "cuda" on a GPU
     res = ptxas_resources(kernel, dims, arch=75)    # registers/spills from NVIDIA's ptxas, no GPU
+    c = counters(kernel, dims, arch=75)              # dynamic counts from the compiled SASS, no GPU (sass.py)
 
 Security: the IR comes from untrusted agents (already built in the sandbox and replayed by
 judge.ir_check). The generated source contains only what this module writes itself: integers,
@@ -302,34 +303,64 @@ def run(k: Kernel, inputs: dict[str, np.ndarray], dims: dict[str, int], device: 
     return {p["name"]: t.cpu().numpy() for p, t in zip(k.params, tensors, strict=True)}
 
 
-def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None
-                    ) -> dict[str, int]:
-    """Registers and spill bytes per thread of the lowered kernel, from ptxas (no GPU needed). `max_regs`
-    passes a chip's register limit to the real allocator (Triton's maxnreg), so spills follow the chip."""
-    import re
-    import subprocess
-
+def compile_as_launched(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None) -> Any:
+    """Compile for `arch` without a GPU, with the options `measure` launches with: Triton's default pipeline
+    stages, and pointer arguments specialized as 16-byte aligned (torch allocations are). Compiling with
+    other options gives a different kernel: on a T4 the online-softmax kernel ran with 64 registers, which this
+    reproduces, while num_stages=1 without the alignment gave 255. `max_regs` passes a chip's register limit to
+    the real allocator (Triton's maxnreg; ptxas ignores -maxrregcount here)."""
     import triton
     from triton.backends.compiler import GPUTarget
     from triton.compiler import ASTSource
 
     ptr = {"f16": "*fp16", "f32": "*fp32", "i32": "*i32", "i8": "*i8"}
     sig = {f"p{i}": ptr[k.values[p["value"]].dtype] for i, p in enumerate(k.params)}
-    fn = compile_lowered(k, dims)
-    opts = {"num_warps": max(1, k.threads // 32), "num_stages": 1}
+    attrs = {(i,): [["tt.divisibility", 16]] for i in range(len(sig))}
+    opts: dict[str, Any] = {"num_warps": max(1, k.threads // 32)}
     if max_regs is not None:
-        opts["maxnreg"] = max(16, _int(max_regs))  # written into the PTX; ptxas ignores -maxrregcount here
-    c = triton.compile(ASTSource(fn, sig), target=GPUTarget("cuda", _int(arch), 32), options=opts)
-    ptxas = os.path.join(os.path.dirname(triton.__file__), "backends", "nvidia", "bin", "ptxas")
+        opts["maxnreg"] = max(16, _int(max_regs))
+    return triton.compile(ASTSource(compile_lowered(k, dims), sig, attrs=attrs),
+                          target=GPUTarget("cuda", _int(arch), 32), options=opts)
+
+
+def _nvidia_tool(name: str) -> str:
+    import triton
+
+    return os.path.join(os.path.dirname(triton.__file__), "backends", "nvidia", "bin", name)
+
+
+def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None
+                    ) -> dict[str, int]:
+    """Registers and spill bytes per thread of the lowered kernel, from ptxas (no GPU needed)."""
+    import re
+    import subprocess
+
+    c = compile_as_launched(k, dims, arch, max_regs)
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "k.ptx")
         with open(path, "w") as f:
             f.write(c.asm["ptx"])
-        out = subprocess.run([ptxas, f"-arch=sm_{_int(arch)}", "-v", path, "-o", os.devnull],
+        out = subprocess.run([_nvidia_tool("ptxas"), f"-arch=sm_{_int(arch)}", "-v", path, "-o", os.devnull],
                              capture_output=True, text=True, check=True).stderr
     spill = re.search(r"(\d+) bytes spill stores, (\d+) bytes spill loads", out)
     return {"regs": int(re.search(r"Used (\d+) registers", out).group(1)),
             "spill_bytes": int(spill.group(1)) + int(spill.group(2))}
+
+
+def counters(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None) -> dict[str, Any]:
+    """Whole-launch dynamic counts of the compiled kernel, from its SASS (backends/triton/sass.py): instructions
+    by opcode, shared-memory wavefronts with bank conflicts, and spill (local memory) bytes. No GPU needed.
+    On a T4 these match Nsight Compute within 11% (wavefronts) and exactly (instructions, spill bytes) for all
+    seven W3 kernels (analysis/results/ncu_t4_w3_run5.json)."""
+    import re
+
+    from backends.triton.sass import analyze, per_launch, sass_of
+
+    sass = sass_of(compile_as_launched(k, dims, arch, max_regs))
+    trips = [int(n) for n in re.findall(r"in range\((\d+)\):", lower(k, dims)) if int(n) > 1]  # 1-trip loops vanish
+    warps = max(1, k.threads // 32)
+    return per_launch(analyze(sass, trips, warps), math.prod(grid(k, dims))) | {"warps_per_cta": warps,
+                                                                                 "arch": _int(arch)}
 
 
 def _time_rounds(runners: dict[str, Any], results: dict[str, Any], rounds: int) -> None:

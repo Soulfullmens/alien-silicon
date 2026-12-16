@@ -2,6 +2,17 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-16 · Cost model v2: counts from the compiled kernel, rates from the chip
+
+1. **What v2 is** (`aliensilicon/cost/v2.py`, `backends/triton/sass.py`). The lowered kernel is compiled offline exactly as it is launched, and its SASS is analysed statically. A small integer emulator recovers each warp's shared-memory addresses, so bank conflicts are counted with the documented bank rule. Loop trip counts come from the IR. No GPU is needed. Time = max(issue, FMA pipe, shared memory) + (spill + compulsory bytes) / DRAM bandwidth, with every rate a chip parameter. Procedurally generated chips keep v1; v2 needs a real compiler target (`ptx_arch`).
+2. **The counts match the T4 profiler.** Executed instructions and spill bytes are exact for all 7 W3 kernels; shared wavefronts are within 1–11%. The earlier register mismatch came from the offline compile options (`num_stages=1`, no pointer-alignment specialization), not from the Triton version: `compile_as_launched` reproduces the 64 registers the online kernel ran with.
+3. **T4 profile:** shared memory 64 B/clk/SM, not 128 (ncu: 2 cycles per wavefront at peak; Jia et al. 2019 measured 58.8).
+4. **Results on real T4 data** (`analysis/cost_v2.py`, `analysis/results/cost_v2_t4.json`):
+   - W3 attention (used to choose the formula): cycles within 10.8% of ncu on average.
+   - W1 GEMM, 27 kernels, **held out**: Spearman **0.98**. v1 from the IR alone gave 0.02 on this data; v1 with ptxas registers gave 0.94.
+   - W2 softmax, held out: times within 6.3%, but Spearman −0.52. All 9 kernels are within 8% of each other, so the ranking is noise; v1 got 0.88.
+5. **Known miss, not fixed on purpose.** W1 kernels with small spills are predicted 1.4–2.6× too slow, because v2 sends every spill to DRAM, while a small spill footprint stays in L1/L2 (q64_k64 sent only ~70% of its spills to DRAM). A footprint-vs-cache rule is the obvious fix, but choosing it after seeing the held-out errors would leak them into the model. It gets tested only on data measured after it is written down.
+
 ## 2026-12-16 · Run 5: two counters explain the W3 cycles; the simulator misses both
 
 1. Nsight Compute counters for the 7 W3 kernels (`analysis/results/ncu_t4_w3_run5.json`). With no fitted parameters, `cycles ≈ 2·(shared-memory wavefronts per SM) + spill bytes / DRAM bytes per cycle` is within 9.5% on average (−16% to +6%), Spearman 0.61 (`analysis/counter_model.py`). The middle four kernels are within 11% of each other, so the ranking among them is noisy.

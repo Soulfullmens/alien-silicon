@@ -1,4 +1,4 @@
-"""Cost model v1: analytical (§11.1). Version 2, the list scheduler, comes in Weeks 4–5.
+"""Cost model v1: analytical (§11.1). v2 (compiler in the loop, for real GPUs) is in aliensilicon/cost/v2.py.
 
     t_unit[u] = work_u / throughput_u            u ∈ MMA, FMA_F32, FMA_F16, MUFU, INT, IMUL, REDUCE
     t_mem[m]  = bytes_m / bandwidth_m            m ∈ GMEM, L2, SMEM_R, SMEM_W, TMEM
