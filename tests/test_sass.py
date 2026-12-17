@@ -86,3 +86,34 @@ def test_counters_match_nsight_compute_on_a_t4(name):
     assert c["inst_total"] == pytest.approx(real[col["inst_executed"]], rel=0.01)
     assert c["local_bytes"] == pytest.approx(real[col["local_ld_bytes"]] + real[col["local_st_bytes"]], rel=0.01)
     assert c["smem_wavefronts"] == pytest.approx(real[col["smem_wavefronts"]], rel=0.15)
+
+
+def test_spill_rule_keeps_small_footprints_in_l2():
+    from aliensilicon.cost.v2 import dram_share_of_spills, resident_ctas
+
+    chip = load_chip("t4-triton")
+    base = {"inst": {}, "inst_total": 0, "smem_wavefronts": 0, "smem_ideal": 0, "local_bytes": 1e9,
+            "threads_per_cta": 128, "regs": 255, "smem_bytes": 16384, "ctas": 1024}
+    assert resident_ctas(base, chip) == 2  # 255 regs x 128 threads: two CTAs fill the register file
+    small = base | {"stack_bytes": 200}  # 200 B x 256 threads x 40 SMs = 2 MB < 4 MB L2
+    big = base | {"stack_bytes": 4000}  # 41 MB
+    assert dram_share_of_spills(small, chip) == 0.0
+    assert dram_share_of_spills(big, chip) == pytest.approx(1 - chip["l2_bytes"] / (4000 * 256 * 40))
+    e_small, e_big = estimate_compiled(small, chip), estimate_compiled(big, chip)
+    assert e_small["terms"]["dram"] == 0 and e_small["terms"]["l2"] > 0
+    assert e_big["terms"]["dram"] > e_small["terms"]["dram"]
+    assert estimate_compiled(small, chip, spill_rule="dram")["terms"]["l2"] == 0  # v2 behaviour kept
+
+
+def test_bandwidth_microbenchmark_compiles_for_the_t4():
+    pytest.importorskip("triton")
+    import triton
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import ASTSource
+
+    from backends.triton.microbench import stream_read
+
+    sig = {"X": "*fp16", "OUT": "*fp32", "n": "i32", "REPS": "constexpr", "BLOCK": "constexpr"}
+    k = triton.compile(ASTSource(stream_read, sig, constexprs={"REPS": 2, "BLOCK": 1024}),
+                       target=GPUTarget("cuda", 75, 32), options={"num_warps": 4})
+    assert "ld.global.cg" in k.asm["ptx"]  # bypasses L1, so the 3 MB buffer measures L2

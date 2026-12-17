@@ -61,6 +61,51 @@ def dot_chain(A, B, OUT, N: tl.constexpr, M: tl.constexpr, K: tl.constexpr, NN: 
     tl.store(OUT + tl.arange(0, M)[:, None] * NN + tl.arange(0, NN)[None, :], acc)
 
 
+@triton.jit
+def stream_read(X, OUT, n, REPS: tl.constexpr, BLOCK: tl.constexpr):
+    """Every CTA reads its strided share of X, REPS times, bypassing L1 (.cg): bandwidth of where X lives."""
+    pid, nprog = tl.program_id(0), tl.num_programs(0)
+    acc = tl.zeros((BLOCK,), tl.float32)
+    for _ in range(REPS):
+        for start in range(pid * BLOCK, n, nprog * BLOCK):
+            acc += tl.load(X + start + tl.arange(0, BLOCK), cache_modifier=".cg").to(tl.float32)
+    tl.store(OUT + pid * BLOCK + tl.arange(0, BLOCK), acc)
+
+
+def bandwidth(device: str = "cuda", time_it: bool = True) -> dict[str, Any]:
+    """Read bandwidth of L2 (a 3 MB buffer: fits the T4's 4 MB L2) and of DRAM (256 MB), in GB/s and in bytes
+    per SM clock at the sampled clock. Cost model v2.1 needs L2 bandwidth; no kernel timing is used to set it."""
+    import torch
+
+    from .gpuclock import sampled, steady, warm_up
+
+    out: dict[str, Any] = {}
+    if device == "cuda" and time_it:
+        out["warm_up"] = warm_up()
+    sms = torch.cuda.get_device_properties(0).multi_processor_count if device == "cuda" else 40
+    block, ctas = 1024, 8 * sms
+    for label, nbytes, reps in (("l2", 3 << 20, 64), ("dram", 256 << 20, 1)):
+        n = nbytes // 2
+        x = torch.ones(n, dtype=torch.float16, device=device)
+        o = torch.empty(ctas * block, dtype=torch.float32, device=device)
+
+        def go(x=x, o=o, n=n, reps=reps):
+            stream_read[(ctas,)](x, o, n, REPS=reps, BLOCK=block, num_warps=4)
+
+        go()
+        if not time_it:
+            out[label] = {"bytes": nbytes * reps}
+            continue
+        clock: dict[str, Any] = {}
+        with sampled(clock):
+            ms = triton.testing.do_bench(go, warmup=10, rep=200)
+        gbs = nbytes * reps / (ms * 1e-3) / 1e9
+        mhz = (clock.get("sm_mhz") or {}).get("mean")
+        out[label] = {"ms": ms, "bytes": nbytes * reps, "gb_s": gbs, "sm_mhz": mhz, "steady": steady(clock),
+                      "bytes_per_clk": gbs * 1e9 / (mhz * 1e6) if mhz else None}
+    return out
+
+
 def run_all(device: str = "cuda", n: int = N_STEPS, time_it: bool = True) -> dict[str, Any]:
     """ns per dependent step for each chain, plus the clock implied by the FMA chain."""
     import numpy as np

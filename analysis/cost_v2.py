@@ -81,18 +81,25 @@ def w1(chip: dict) -> dict:
     sig = {"A": "*fp16", "B": "*fp16", "C": "*fp16", "M": "i32", "N": "i32", "K": "i32",
            "BM": "constexpr", "BN": "constexpr", "BK": "constexpr"}
     dims = TASKS["w1"].dims(data["shape"]) | data["shape"]
-    v2, v1, real = {}, {}, {}
+    from backends.triton.lower import _ptxas_report
+
+    v2, v21, v1, real = {}, {}, {}, {}
     for name, r in data["results"].items():
         if "ms" not in r:
             continue
         bm, bn, bk = map(int, name.split("x"))
         comp = _hand_compiled(gemm_kernel, sig, {"BM": bm, "BN": bn, "BK": bk}, NUM_WARPS, data["num_stages"])
         c = per_launch(analyze(sass_of(comp), [K // bk], NUM_WARPS), (M // bm) * (N // bn))
-        v2[name] = estimate_compiled(c, chip, 2 * (M * K + K * N + M * N), clock_ghz=T4_MHZ / 1e3)["us"] / 1e3
+        rep = _ptxas_report(comp, 75)
+        c |= {"threads_per_cta": 32 * NUM_WARPS, "regs": rep["regs"], "stack_bytes": rep["stack_bytes"],
+              "smem_bytes": comp.metadata.shared}
+        comp_bytes = 2 * (M * K + K * N + M * N)
+        v2[name] = estimate_compiled(c, chip, comp_bytes, clock_ghz=T4_MHZ / 1e3, spill_rule="dram")["us"] / 1e3
+        v21[name] = estimate_compiled(c, chip, comp_bytes, clock_ghz=T4_MHZ / 1e3)["us"] / 1e3
         v1[name] = estimate(_build(gemm_source(bm, bn, bk, w1=True)), chip, dims)["kernel_cycles"]
         real[name] = r["ms"]
-    return {"v2": _stats(v2, real), "v1_ranking": _rank(v1, real),
-            "kernels": {n: {"pred_ms": v2[n], "real_ms": real[n]} for n in real}}
+    return {"v2": _stats(v2, real), "v2.1_in_sample": _stats(v21, real), "v1_ranking": _rank(v1, real),
+            "kernels": {n: {"pred_ms": v2[n], "pred_ms_v2.1": v21[n], "real_ms": real[n]} for n in real}}
 
 
 def w2(chip: dict) -> dict:

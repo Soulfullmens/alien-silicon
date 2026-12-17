@@ -2,6 +2,13 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-17 · Pre-registered fresh test of cost model v2.1 (written before any measurement)
+
+1. **v2.1 spill rule** (`aliensilicon/cost/v2.py`, `spill_rule="cache"`). Spill footprint = stack bytes per thread × resident threads per SM × SMs. The part that fits in L2 is served at L2 bandwidth; the rest goes to DRAM (share = 1 − L2 bytes / footprint). The rule comes from the W1 errors (footprints ≤ ~3.5 MB over-predicted 1.4–2.6×, ≥ 24 MB within ~10%), so W1 is no longer evidence for it.
+2. **New evidence comes only from kernels never measured** (`analysis/fresh_test.py`): F1 = W1 family at 1024³, F2 = W1 family at 4096×1024×512, F3 = W3 family + online kernel at seq 2048. All go through the generic IR → Triton lowering. Predictions are frozen in `analysis/results/prediction_fresh_t4.json` and committed before the Colab run.
+3. **Scoring is mechanical.** Predicted cycles become ms using each kernel's measured clock and the L2 and DRAM bandwidths from a microbenchmark in the same run (`microbench.bandwidth`, the only new hardware constant). Nothing else may change.
+4. **Criteria:** C1 v2.1 Spearman ≥ 0.90 on F1 and on F2; C2 v2.1 mean absolute error ≤ 25% over F1+F2 and lower than v2's; C3 on F3, v2.1 predicts the online kernel slower than the best family kernel, with mean absolute error ≤ 20%. Every result is reported, pass or fail.
+
 ## 2026-12-16 · Cost model v2: counts from the compiled kernel, rates from the chip
 
 1. **What v2 is** (`aliensilicon/cost/v2.py`, `backends/triton/sass.py`). The lowered kernel is compiled offline exactly as it is launched, and its SASS is analysed statically. A small integer emulator recovers each warp's shared-memory addresses, so bank conflicts are counted with the documented bank rule. Loop trip counts come from the IR. No GPU is needed. Time = max(issue, FMA pipe, shared memory) + (spill + compulsory bytes) / DRAM bandwidth, with every rate a chip parameter. Procedurally generated chips keep v1; v2 needs a real compiler target (`ptx_arch`).

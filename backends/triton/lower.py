@@ -329,13 +329,10 @@ def _nvidia_tool(name: str) -> str:
     return os.path.join(os.path.dirname(triton.__file__), "backends", "nvidia", "bin", name)
 
 
-def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None
-                    ) -> dict[str, int]:
-    """Registers and spill bytes per thread of the lowered kernel, from ptxas (no GPU needed)."""
+def _ptxas_report(c: Any, arch: int) -> dict[str, int]:
     import re
     import subprocess
 
-    c = compile_as_launched(k, dims, arch, max_regs)
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "k.ptx")
         with open(path, "w") as f:
@@ -343,8 +340,17 @@ def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: i
         out = subprocess.run([_nvidia_tool("ptxas"), f"-arch=sm_{_int(arch)}", "-v", path, "-o", os.devnull],
                              capture_output=True, text=True, check=True).stderr
     spill = re.search(r"(\d+) bytes spill stores, (\d+) bytes spill loads", out)
+    stack = re.search(r"(\d+) bytes stack frame", out)
     return {"regs": int(re.search(r"Used (\d+) registers", out).group(1)),
-            "spill_bytes": int(spill.group(1)) + int(spill.group(2))}
+            "spill_bytes": int(spill.group(1)) + int(spill.group(2)),
+            "stack_bytes": int(stack.group(1)) if stack else 0}
+
+
+def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None
+                    ) -> dict[str, int]:
+    """Registers and spill bytes per thread of the lowered kernel, from ptxas (no GPU needed)."""
+    r = _ptxas_report(compile_as_launched(k, dims, arch, max_regs), arch)
+    return {"regs": r["regs"], "spill_bytes": r["spill_bytes"]}
 
 
 def counters(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None) -> dict[str, Any]:
@@ -356,11 +362,14 @@ def counters(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | No
 
     from backends.triton.sass import analyze, per_launch, sass_of
 
-    sass = sass_of(compile_as_launched(k, dims, arch, max_regs))
+    c = compile_as_launched(k, dims, arch, max_regs)
+    sass = sass_of(c)
     trips = [int(n) for n in re.findall(r"in range\((\d+)\):", lower(k, dims)) if int(n) > 1]  # 1-trip loops vanish
     warps = max(1, k.threads // 32)
-    return per_launch(analyze(sass, trips, warps), math.prod(grid(k, dims))) | {"warps_per_cta": warps,
-                                                                                 "arch": _int(arch)}
+    res = _ptxas_report(c, arch)
+    return per_launch(analyze(sass, trips, warps), math.prod(grid(k, dims))) | {
+        "warps_per_cta": warps, "threads_per_cta": 32 * warps, "arch": _int(arch), "regs": res["regs"],
+        "stack_bytes": res["stack_bytes"], "smem_bytes": c.metadata.shared}
 
 
 def _time_rounds(runners: dict[str, Any], results: dict[str, Any], rounds: int) -> None:
