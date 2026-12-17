@@ -1,0 +1,713 @@
+{
+ "made_before_measurement": true,
+ "date": "2026-12-17",
+ "git_commit_of_model": "d33b26d6882b8c44367a77f6b965a8055db978fe",
+ "model_code_dirty": false,
+ "chip": "t4-triton",
+ "criteria": [
+  "C1: v2.1 Spearman >= 0.90 on F1 and on F2 separately",
+  "C2: v2.1 mean absolute error <= 25% over F1+F2, and below v2's (every spill to DRAM)",
+  "C3: F3: v2.1 predicts the online kernel slower than the best family kernel, and mean absolute error <= 20%"
+ ],
+ "sets": {
+  "F1": {
+   "task": "w1",
+   "shape": {
+    "M": 1024,
+    "N": 1024,
+    "K": 1024
+   },
+   "kernels": {
+    "32x32x16": {
+     "core_cycles": 1364787.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 95,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.0,
+     "v1_kernel_cycles": 824501.7843101675
+    },
+    "32x32x32": {
+     "core_cycles": 1469644.8,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 168,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07134894091415833,
+     "v1_kernel_cycles": 824501.7843101675
+    },
+    "32x32x64": {
+     "core_cycles": 1489305.6,
+     "spill_bytes": 558891008,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 136,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07700770077007701,
+     "v1_kernel_cycles": 824501.7843101675
+    },
+    "32x64x16": {
+     "core_cycles": 971571.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 116,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.053962900505902245,
+     "v1_kernel_cycles": 621547.4989415109
+    },
+    "32x64x32": {
+     "core_cycles": 997785.6,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 189,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.0788177339901478,
+     "v1_kernel_cycles": 621547.4989415109
+    },
+    "32x64x64": {
+     "core_cycles": 1007616.0,
+     "spill_bytes": 481296384,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 232,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.08292682926829265,
+     "v1_kernel_cycles": 792994.1239415109
+    },
+    "32x128x16": {
+     "core_cycles": 748748.8,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 204,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07002188183807445,
+     "v1_kernel_cycles": 578250.4812571825
+    },
+    "32x128x32": {
+     "core_cycles": 761856.0,
+     "spill_bytes": 658898944,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 312,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.08602150537634412,
+     "v1_kernel_cycles": 635926.6062571825
+    },
+    "32x128x64": {
+     "core_cycles": 767590.4,
+     "spill_bytes": 2321940480,
+     "spill_dram_share": 0.8234482758620689,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 2320,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.08537886872998934,
+     "v1_kernel_cycles": 809080.9812571825
+    },
+    "64x32x16": {
+     "core_cycles": 971571.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 111,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.053962900505902245,
+     "v1_kernel_cycles": 621547.4989415109
+    },
+    "64x32x32": {
+     "core_cycles": 1010892.8,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 183,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.09076175040518641,
+     "v1_kernel_cycles": 621547.4989415109
+    },
+    "64x32x64": {
+     "core_cycles": 1030553.6,
+     "spill_bytes": 437256192,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 208,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.10333863275039745,
+     "v1_kernel_cycles": 792994.1239415109
+    },
+    "64x64x16": {
+     "core_cycles": 735641.6,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 194,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07126948775055675,
+     "v1_kernel_cycles": 510693.2387724551
+    },
+    "64x64x32": {
+     "core_cycles": 735641.6,
+     "spill_bytes": 675676160,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 328,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07126948775055675,
+     "v1_kernel_cycles": 510441.2387724551
+    },
+    "64x64x64": {
+     "core_cycles": 747110.4,
+     "spill_bytes": 2295201792,
+     "spill_dram_share": 0.9123287671232877,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 2336,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.07785087719298245,
+     "v1_kernel_cycles": 663660.9550898203
+    },
+    "64x128x16": {
+     "core_cycles": 604569.6,
+     "spill_bytes": 1136852992,
+     "spill_dram_share": 0.2579710144927536,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 552,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06504065040650409,
+     "v1_kernel_cycles": 682628.5265831973
+    },
+    "64x128x32": {
+     "core_cycles": 604569.6,
+     "spill_bytes": 4977655808,
+     "spill_dram_share": 0.9480730223123732,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 3944,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06504065040650409,
+     "v1_kernel_cycles": 682052.5265831973
+    },
+    "64x128x64": {
+     "core_cycles": 610713.6,
+     "spill_bytes": 4888657920,
+     "spill_dram_share": 0.9461052631578948,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 7600,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06438631790744465,
+     "v1_kernel_cycles": 760246.7898747958
+    },
+    "128x32x16": {
+     "core_cycles": 748748.8,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 188,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07002188183807445,
+     "v1_kernel_cycles": 578250.4812571825
+    },
+    "128x32x32": {
+     "core_cycles": 768409.6,
+     "spill_bytes": 608305152,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 296,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.093816631130064,
+     "v1_kernel_cycles": 635926.6062571825
+    },
+    "128x32x64": {
+     "core_cycles": 791347.2,
+     "spill_bytes": 1415970816,
+     "spill_dram_share": 0.7139664804469275,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 1432,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.11283643892339545,
+     "v1_kernel_cycles": 809080.9812571825
+    },
+    "128x64x16": {
+     "core_cycles": 604569.6,
+     "spill_bytes": 1153630208,
+     "spill_dram_share": 0.26857142857142857,
+     "compulsory_bytes": 6291456,
+     "regs": 255,
+     "stack_bytes": 560,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06504065040650409,
+     "v1_kernel_cycles": 682628.5265831973
+    },
+    "128x64x32": {
+     "core_cycles": 604569.6,
+     "spill_bytes": 4960157696,
+     "spill_dram_share": 0.9477551020408164,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 3920,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06504065040650409,
+     "v1_kernel_cycles": 682052.5265831973
+    },
+    "128x64x64": {
+     "core_cycles": 616857.6,
+     "spill_bytes": 4852154368,
+     "spill_dram_share": 0.946161934805468,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 7608,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.07370517928286857,
+     "v1_kernel_cycles": 760246.7898747958
+    },
+    "128x128x16": {
+     "core_cycles": 609139.2,
+     "spill_bytes": 7886864384,
+     "spill_dram_share": 0.9243722304283604,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 5416,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.049844236760124616,
+     "v1_kernel_cycles": 685143.3971148612
+    },
+    "128x128x32": {
+     "core_cycles": 591961.6,
+     "spill_bytes": 7643037696,
+     "spill_dram_share": 0.9626277372262774,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 10960,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.049844236760124616,
+     "v1_kernel_cycles": 684711.3971148612
+    },
+    "128x128x64": {
+     "core_cycles": 657262.4,
+     "spill_bytes": 9136013312,
+     "spill_dram_share": 0.9756653992395438,
+     "compulsory_bytes": 6291456,
+     "regs": 64,
+     "stack_bytes": 16832,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.049844236760124616,
+     "v1_kernel_cycles": 684495.3971148612
+    }
+   }
+  },
+  "F2": {
+   "task": "w1",
+   "shape": {
+    "M": 4096,
+    "N": 1024,
+    "K": 512
+   },
+   "kernels": {
+    "32x32x16": {
+     "core_cycles": 2732851.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 96,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.0,
+     "v1_kernel_cycles": 1674372.854291417
+    },
+    "32x32x32": {
+     "core_cycles": 2942566.4,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 164,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07126948775055675,
+     "v1_kernel_cycles": 1674372.854291417
+    },
+    "32x32x64": {
+     "core_cycles": 2981888.0,
+     "spill_bytes": 1128267776,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 136,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07692307692307687,
+     "v1_kernel_cycles": 1674372.854291417
+    },
+    "32x64x16": {
+     "core_cycles": 1946419.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 116,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.05387205387205385,
+     "v1_kernel_cycles": 1268464.283554104
+    },
+    "32x64x32": {
+     "core_cycles": 1998848.0,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 189,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07868852459016396,
+     "v1_kernel_cycles": 1268464.283554104
+    },
+    "32x64x64": {
+     "core_cycles": 2018508.8,
+     "spill_bytes": 970981376,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 216,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.08279220779220775,
+     "v1_kernel_cycles": 1613006.783554104
+    },
+    "32x128x16": {
+     "core_cycles": 1500774.4,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 204,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.06986899563318782,
+     "v1_kernel_cycles": 1065509.9981854472
+    },
+    "32x128x32": {
+     "core_cycles": 1526988.8,
+     "spill_bytes": 1326972928,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 312,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.0858369098712446,
+     "v1_kernel_cycles": 1283971.4981854472
+    },
+    "32x128x64": {
+     "core_cycles": 1538457.6,
+     "spill_bytes": 4653056000,
+     "spill_dram_share": 0.8234482758620689,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 2320,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.0851970181043663,
+     "v1_kernel_cycles": 1610493.7481854474
+    },
+    "64x32x16": {
+     "core_cycles": 1946419.2,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 111,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.05387205387205385,
+     "v1_kernel_cycles": 1268464.283554104
+    },
+    "64x32x32": {
+     "core_cycles": 2025062.4,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 183,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.09061488673139162,
+     "v1_kernel_cycles": 1268464.283554104
+    },
+    "64x32x64": {
+     "core_cycles": 2064384.0,
+     "spill_bytes": 884998144,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 208,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.10317460317460314,
+     "v1_kernel_cycles": 1613006.783554104
+    },
+    "64x64x16": {
+     "core_cycles": 1474560.0,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 194,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07111111111111112,
+     "v1_kernel_cycles": 862555.7128167906
+    },
+    "64x64x32": {
+     "core_cycles": 1474560.0,
+     "spill_bytes": 1360527360,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 328,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.07111111111111112,
+     "v1_kernel_cycles": 862555.7128167906
+    },
+    "64x64x64": {
+     "core_cycles": 1497497.6,
+     "spill_bytes": 4597481472,
+     "spill_dram_share": 0.9114186851211072,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 2312,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.07768052516411383,
+     "v1_kernel_cycles": 1276270.7128167907
+    },
+    "64x128x16": {
+     "core_cycles": 1212416.0,
+     "spill_bytes": 2282487808,
+     "spill_dram_share": 0.2579710144927536,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 552,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06486486486486487,
+     "v1_kernel_cycles": 1173152.03529305
+    },
+    "64x128x32": {
+     "core_cycles": 1212416.0,
+     "spill_bytes": 9970122752,
+     "spill_dram_share": 0.9480730223123732,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 3944,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06486486486486487,
+     "v1_kernel_cycles": 1172216.03529305
+    },
+    "64x128x64": {
+     "core_cycles": 1224704.0,
+     "spill_bytes": 9792389120,
+     "spill_dram_share": 0.9461052631578948,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 7600,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06421404682274245,
+     "v1_kernel_cycles": 1330806.0529395754
+    },
+    "128x32x16": {
+     "core_cycles": 1500774.4,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 188,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.06986899563318782,
+     "v1_kernel_cycles": 1065509.9981854472
+    },
+    "128x32x32": {
+     "core_cycles": 1540096.0,
+     "spill_bytes": 1277689856,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 320,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.09361702127659577,
+     "v1_kernel_cycles": 1283971.4981854472
+    },
+    "128x32x64": {
+     "core_cycles": 1585971.2,
+     "spill_bytes": 2841116672,
+     "spill_dram_share": 0.7139664804469275,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 1432,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.11260330578512401,
+     "v1_kernel_cycles": 1610493.7481854474
+    },
+    "128x64x16": {
+     "core_cycles": 1212416.0,
+     "spill_bytes": 2316042240,
+     "spill_dram_share": 0.26857142857142857,
+     "compulsory_bytes": 13631488,
+     "regs": 255,
+     "stack_bytes": 560,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06486486486486487,
+     "v1_kernel_cycles": 1173152.03529305
+    },
+    "128x64x32": {
+     "core_cycles": 1212416.0,
+     "spill_bytes": 9933684736,
+     "spill_dram_share": 0.9477551020408164,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 3920,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.06486486486486487,
+     "v1_kernel_cycles": 1172216.03529305
+    },
+    "128x64x64": {
+     "core_cycles": 1236992.0,
+     "spill_bytes": 9712959488,
+     "spill_dram_share": 0.9461052631578948,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 7600,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.07350993377483439,
+     "v1_kernel_cycles": 1330806.0529395754
+    },
+    "128x128x16": {
+     "core_cycles": 1220864.0,
+     "spill_bytes": 15802040320,
+     "spill_dram_share": 0.9783920658366744,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 5416,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.0496894409937888,
+     "v1_kernel_cycles": 1251982.767419706
+    },
+    "128x128x32": {
+     "core_cycles": 1186560.0,
+     "spill_bytes": 15315369984,
+     "spill_dram_share": 0.9813138686131386,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 10960,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.0496894409937888,
+     "v1_kernel_cycles": 1251226.767419706
+    },
+    "128x128x64": {
+     "core_cycles": 1317356.8,
+     "spill_bytes": 18304073728,
+     "spill_dram_share": 0.9756653992395438,
+     "compulsory_bytes": 13631488,
+     "regs": 64,
+     "stack_bytes": 16832,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.0496894409937888,
+     "v1_kernel_cycles": 1250848.767419706
+    }
+   }
+  },
+  "F3": {
+   "task": "w3",
+   "shape": {
+    "seq": 2048
+   },
+   "kernels": {
+    "q16_k32": {
+     "core_cycles": 6193766.4,
+     "spill_bytes": 131072,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 1048576,
+     "regs": 168,
+     "stack_bytes": 8,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.7280031742882651,
+     "v1_kernel_cycles": 682417.370531664
+    },
+    "q16_k64": {
+     "core_cycles": 3677184.0,
+     "spill_bytes": 206962688,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 1048576,
+     "regs": 255,
+     "stack_bytes": 192,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.6274018379281537,
+     "v1_kernel_cycles": 712153.7131645799
+    },
+    "q32_k32": {
+     "core_cycles": 3467468.8,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 1048576,
+     "regs": 202,
+     "stack_bytes": 0,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.6502273935384797,
+     "v1_kernel_cycles": 672805.8057974959
+    },
+    "q32_k64": {
+     "core_cycles": 3152896.0,
+     "spill_bytes": 131072000,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 1048576,
+     "regs": 255,
+     "stack_bytes": 264,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.7151023059434882,
+     "v1_kernel_cycles": 669557.8057974959
+    },
+    "q64_k32": {
+     "core_cycles": 3048038.4,
+     "spill_bytes": 176947200,
+     "spill_dram_share": 0.0,
+     "compulsory_bytes": 1048576,
+     "regs": 255,
+     "stack_bytes": 352,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.7311026002822012,
+     "v1_kernel_cycles": 648914.9609304118
+    },
+    "q64_k64": {
+     "core_cycles": 1789747.2,
+     "spill_bytes": 375406592,
+     "spill_dram_share": 0.4610526315789474,
+     "compulsory_bytes": 1048576,
+     "regs": 255,
+     "stack_bytes": 1520,
+     "bottleneck": "smem",
+     "bank_conflict_share": 0.6299347751458977,
+     "v1_kernel_cycles": 646222.9609304118
+    },
+    "online": {
+     "core_cycles": 1475174.4,
+     "spill_bytes": 1129971712,
+     "spill_dram_share": 0.7508515815085158,
+     "compulsory_bytes": 1048576,
+     "regs": 64,
+     "stack_bytes": 1096,
+     "bottleneck": "dram",
+     "bank_conflict_share": 0.5332500347077607,
+     "v1_kernel_cycles": 374617.71316457994
+    }
+   }
+  }
+ }
+}

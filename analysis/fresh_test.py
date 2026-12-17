@@ -125,7 +125,8 @@ def score(path: Path) -> None:
         r = [meas[n]["ms"] for n in names]
         row = {"n": len(names)}
         for rule, label in (("cache", "v2.1"), ("dram", "v2")):
-            mhz = [sum(meas[n]["sm_mhz_mean"]) / len(meas[n]["sm_mhz_mean"]) for n in names]
+            # each kernel's measured clock; 1590 MHz (the T4's steady clock in every run) if nvidia-smi gave none
+            mhz = [sum(m) / len(m) if (m := meas[n].get("sm_mhz_mean")) else 1590 for n in names]
             p = [_ms(s["kernels"][n], f, l2_bpc, dram_gbs, rule) for n, f in zip(names, mhz, strict=True)]
             err = [abs(a / b - 1) for a, b in zip(p, r, strict=True)]
             row[label] = {"spearman": spearman(p, r), "mae": sum(err) / len(err)}
