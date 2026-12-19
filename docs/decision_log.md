@@ -2,6 +2,15 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-19 · Pre-registered pilot agent run (written before the run)
+
+1. **Setup.** `aliensilicon bench run --familiar t4-triton --alien 0 --tasks w1,w2,w3 --steps 8 --cost-model v2 --temperature 0.2 --seed 0`, run from the cloud session. Run A: `z-ai/glm-5.3:free`; run B, on a later day: `nvidia/nemotron-3-ultra-550b-a55b:free`. The two strongest free coding models listed on OpenRouter on 2026-12-19.
+2. **Budget.** 24 LLM requests per run, under OpenRouter's free limit of 50/day (20/min) for accounts without bought credits. $0.
+3. **Reported for every episode, none dropped:** headroom captured (score), frac_opt, beyond_family, correct submissions, rejections by judge stage, untimed kernels, SATURATED declarations. Transcripts committed under `runs/`; they contain no key.
+4. **Real-hardware check.** Each episode's best kernel, the baseline and the family's best variant are measured on a Colab T4 (generic lowering, 3 shuffled rounds). Only measured speedups are claimed as real; the simulator's numbers are reported as predictions.
+5. **This is a pilot (3 episodes per model).** No confidence intervals and no general claims; the goal is to see the full loop work end to end on real hardware.
+6. **Privacy.** Free providers may log prompts. The prompt holds only public repo content (task spec, IR doc, chip JSON, baseline kernel). The key is entered in the session's secure credential form; it never appears in chat, on a command line or in logs.
+
 ## 2026-12-19 · Cost model v2.1 drives scoring on real-GPU chips
 
 1. `KernelEnv(..., cost_model="v2")`, `judge.evaluate(..., cost_model="v2")` and `aliensilicon bench run --cost-model v2` score with v2.1 wherever it is validated (`cost.v2.VALIDATED_ARCHS` = {sm_75}, i.e. `t4-triton`). Elsewhere the whole episode uses v1. sm_80+ adds tensor cores, which v2 has no term for yet.
