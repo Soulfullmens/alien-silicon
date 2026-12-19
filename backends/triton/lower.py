@@ -353,7 +353,18 @@ def ptxas_resources(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: i
     return {"regs": r["regs"], "spill_bytes": r["spill_bytes"]}
 
 
+_COUNTERS: dict[tuple, dict[str, Any]] = {}
+
+
 def counters(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None) -> dict[str, Any]:
+    """Cached by (IR hash, dims, arch, max_regs): the compile and the SASS analysis are deterministic."""
+    key = (k.sha256(), tuple(sorted((str(n), _int(v)) for n, v in dims.items())), _int(arch), max_regs)
+    if key not in _COUNTERS:
+        _COUNTERS[key] = _counters(k, dims, arch, max_regs)
+    return dict(_COUNTERS[key])
+
+
+def _counters(k: Kernel, dims: dict[str, int], arch: int = 75, max_regs: int | None = None) -> dict[str, Any]:
     """Whole-launch dynamic counts of the compiled kernel, from its SASS (backends/triton/sass.py): instructions
     by opcode, shared-memory wavefronts with bank conflicts, and spill (local memory) bytes. No GPU needed.
     On a T4 these match Nsight Compute within 11% (wavefronts) and exactly (instructions, spill bytes) for all

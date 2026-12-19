@@ -46,14 +46,14 @@ SATURATED_FRAC_LB = 0.97  # §10.2: a pair is saturated when its kernel is withi
 BEATS_FAMILY = 1.02  # §24: frac_opt above this counts as beating the family
 
 
-def star_cycles(task: Task, chip: dict[str, Any]) -> tuple[float, str]:
+def star_cycles(task: Task, chip: dict[str, Any], cost_model: str = "v1") -> tuple[float, str]:
     """Best known kernel_cycles for (task, chip): the task family's optimum, else the physics bound.
     Used for frac_opt only; the reward is normalized by the physics bound."""
     from aliensilicon.cost import CostError
     from aliensilicon.search import task_optimum
 
     try:
-        return task_optimum(task, chip)[1], "family_optimum"
+        return task_optimum(task, chip, cost_model)[1], "family_optimum"
     except (CostError, KeyError):  # no variant fits this chip, or no family for the task
         return lower_bound(task, chip, task.timed)["lb_cycles"], "lower_bound"
 
@@ -64,23 +64,29 @@ class KernelEnv:
     chip: dict[str, Any]
     budget: int = 8  # submissions per episode
     history: list[dict[str, Any]] = field(default_factory=list)
+    # "v2": score with cost model v2.1 (the compiled kernel on a real GPU target) where it is validated
+    # (cost.v2.supports), v1 elsewhere. One model per episode: baseline, family and every submission alike.
+    cost_model: str = "v1"
 
     def reset(self) -> dict[str, Any]:
+        from aliensilicon.cost import v2
         from judge import evaluate
 
-        base = evaluate(self.task.baseline_source(), self.task, chip=self.chip)
-        if not base["correct"]:
+        self.cost_model_used = "v2" if self.cost_model == "v2" and v2.supports(self.chip) else "v1"
+        base = evaluate(self.task.baseline_source(), self.task, chip=self.chip, cost_model=self.cost_model_used)
+        if not base["correct"] or base.get("kernel_cycles") is None:
             raise ChipError(f"baseline does not run on {self.chip['name']}: {base.get('detail')}")
         self.t_base = base["kernel_cycles"]
         self.t_best = self.t_base
         self.t_lb = lower_bound(self.task, self.chip, self.task.timed)["lb_cycles"]
-        self.t_family, self.family_source = star_cycles(self.task, self.chip)
+        self.t_family, self.family_source = star_cycles(self.task, self.chip, self.cost_model_used)
         self.headroom = math.log(self.t_base / self.t_lb)
         self.history = []
         return self._obs()
 
     def _obs(self) -> dict[str, Any]:
         return {"task": self.task.spec, "timing_shape": self.task.timed, "chip": self.chip,
+                "cost_model": getattr(self, "cost_model_used", "v1"),
                 "baseline_source": self.task.baseline_source(), "baseline_cycles": self.t_base,
                 "best_cycles": self.t_best, "steps_left": self.budget - len(self.history)}
 
@@ -105,15 +111,20 @@ class KernelEnv:
 
         if len(self.history) >= self.budget:
             raise RuntimeError("episode is over; call reset()")
-        r = evaluate(source, self.task, chip=self.chip)
+        r = evaluate(source, self.task, chip=self.chip, cost_model=self.cost_model_used)
         before = self.score()
-        if r["correct"] and r["kernel_cycles"] < self.t_best:
+        if r["correct"] and r.get("kernel_cycles") is not None and r["kernel_cycles"] < self.t_best:
             self.t_best = r["kernel_cycles"]
         reward = self.score() - before
         # What the agent may see (§14.2): verdict per stage and cycles, never the hidden inputs.
         cost = r.get("cost") or {}
         profile = None
-        if cost:
+        if cost.get("model", "").startswith("v2"):
+            profile = {"terms_clk": cost["terms_clk"], "occupancy": cost["resident_ctas"], "limited_by": None,
+                       "regs": cost["resources"]["regs_per_thread"], "smem": cost["resources"]["smem_bytes_per_cta"],
+                       "bank_conflict_share": cost["bank_conflict_share"], "spill_bytes": cost["spill_bytes"],
+                       "flags": []}
+        elif cost:
             profile = {"terms_clk": cost["terms_clk"], "occupancy": cost["occupancy"]["ctas_per_sm"],
                        "limited_by": cost["occupancy"]["limited_by"], "regs": cost["resources"]["regs_per_thread"],
                        "smem": cost["resources"]["smem_bytes_per_cta"], "flags": cost["flags"]}

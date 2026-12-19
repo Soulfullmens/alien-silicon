@@ -110,3 +110,37 @@ def test_every_submission_gets_its_own_chips():
     b = evaluation_chips(b"season-secret", "team-a/run-2", 5)
     assert not {chip_sha256(c) for c in a} & {chip_sha256(c) for c in b}
     assert commit(b"season-secret") != commit(b"other") and len(commit(b"x")) == 64
+
+
+def test_cost_model_v2_scores_a_t4_episode_like_the_real_t4():
+    """With cost_model="v2" on a validated chip, baseline, family and submissions are all timed by v2.1. On a
+    real T4 the online-softmax attention kernel is ~2x slower than the best family kernel (runs 1-5, fresh
+    test); v2 agrees (no reward), where v1 called it faster."""
+    pytest.importorskip("triton")
+    from pathlib import Path
+
+    from agent.prompt import feedback
+
+    env = KernelEnv(TASKS["w3"], load_chip("t4-triton"), budget=2, cost_model="v2")
+    obs = env.reset()
+    assert env.cost_model_used == "v2" and obs["cost_model"] == "v2"
+    online = (Path(__file__).parent / "fixtures" / "attention_online.py").read_text()
+    _, reward, _, info = env.step(online)
+    assert info["correct"] and info["kernel_cycles"] > env.t_family and reward == 0
+    assert info["profile"]["regs"] == 64 and info["profile"]["spill_bytes"] > 0  # what ran on the T4
+    assert "bank conflicts" in feedback(info)
+
+
+def test_cost_model_v2_never_mixes_models(monkeypatch):
+    from aliensilicon.cost import v2
+
+    env = KernelEnv(TASKS["w2"], load_chip("a100-guess"), budget=1, cost_model="v2")
+    env.reset()
+    assert env.cost_model_used == "v1"  # sm_80 is not validated for v2: the whole episode stays on v1
+
+    def cannot(*a, **k):
+        raise ValueError("not lowerable")
+
+    monkeypatch.setattr(v2, "estimate_kernel", cannot)
+    r = evaluate(TASKS["w2"].baseline_source(), TASKS["w2"], chip=load_chip("t4-triton"), cost_model="v2")
+    assert r["correct"] and r["stage"] == "timing" and r["kernel_cycles"] is None  # correct, untimed, no v1

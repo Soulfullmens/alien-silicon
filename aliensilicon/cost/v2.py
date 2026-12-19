@@ -34,6 +34,45 @@ import math
 from typing import Any
 
 MODEL = "v2.1-compiled"
+VALIDATED_ARCHS = frozenset({75})  # sm_75 (T4): pre-registered fresh test passed 2026-12-19. sm_80+ adds tensor
+# cores (HMMA), which v2 has no term for yet, so those chips stay on v1 until one is measured.
+
+
+def supports(chip: dict[str, Any]) -> bool:
+    return chip.get("ptx_arch") in VALIDATED_ARCHS
+
+
+def compulsory_bytes(task: Any, shape: dict[str, int]) -> int:
+    """Bytes every correct kernel must move at least once: all inputs read and all outputs written (f16)."""
+    total = 0
+    for dims in (*task.inputs.values(), *task.outputs.values()):
+        n = 1
+        for d in dims:
+            n *= shape[d] if isinstance(d, str) else d
+        total += 2 * n
+    return total
+
+
+def max_regs_for(chip: dict[str, Any]) -> int | None:
+    """Register cap to compile with: None when the chip allows the hardware maximum, so the offline compile is
+    the one a real launch makes (passing maxnreg=255 changes Triton's choices)."""
+    return None if chip["max_regs_per_thread"] >= 255 else chip["max_regs_per_thread"]
+
+
+def estimate_kernel(kernel: Any, chip: dict[str, Any], task: Any, shape: dict[str, int]) -> dict[str, Any]:
+    """v2.1 cost record for an IR kernel at `shape` (compiles it; needs Triton). Raises on kernels the lowering
+    does not support (backends.triton.lower.NotLowerable) or compiler failures; callers decide what that means."""
+    from backends.triton.lower import counters
+
+    dims = task.dims(shape) | shape
+    c = counters(kernel, dims, arch=chip["ptx_arch"], max_regs=max_regs_for(chip))
+    e = estimate_compiled(c, chip, compulsory_bytes(task, shape))
+    return {"model": MODEL, "kernel_cycles": e["cycles"], "cycles": e["cycles"] + chip["launch_overhead_clk"],
+            "bottleneck": e["bottleneck"], "terms_clk": e["terms"], "bank_conflict_share": e["bank_conflict_share"],
+            "spill_bytes": e["spill_bytes"], "spill_dram_share": e["spill_dram_share"],
+            "resources": {"regs_per_thread": c["regs"], "stack_bytes_per_thread": c["stack_bytes"],
+                          "smem_bytes_per_cta": c["smem_bytes"]},
+            "resident_ctas": resident_ctas(c, chip), "unknown_smem_accesses": c["unknown_smem"]}
 SCHEDULERS_PER_SM = 4  # NVIDIA SMs since Maxwell
 WAVEFRONT_BYTES = 128  # 32 banks x 4 bytes
 FP32_PIPE = ("FFMA", "FADD", "FMUL")

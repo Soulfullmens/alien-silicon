@@ -124,16 +124,22 @@ def feedback(info: dict[str, Any]) -> str:
         lines.append(f"failed tests: {', '.join(info['failed_tests'][:8])}")
     if info.get("approximate"):
         lines.append("note: correct, but small output values lose relative accuracy (tagged approximate)")
-    if info["correct"]:
+    if info["correct"] and info.get("kernel_cycles") is None:
+        lines.append("correct, but not timed (see detail): it cannot improve the score")
+    elif info["correct"]:
         lines.append(f"cycles (kernel, without the launch): {info['kernel_cycles']:.0f}")
         prof = info.get("profile") or {}
         if prof:
             terms = ", ".join(f"{u} {t:.0f}" for u, t in sorted(prof["terms_clk"].items(), key=lambda kv: -kv[1])
                               if t >= 1)
             lines.append(f"profile, clocks per unit on the slowest SM: {terms}")
-            lines.append(f"occupancy {prof['occupancy']} CTAs/SM (limited by {prof['limited_by']}), "
+            limit = f" (limited by {prof['limited_by']})" if prof.get("limited_by") else ""
+            lines.append(f"occupancy {prof['occupancy']} CTAs/SM{limit}, "
                          f"{prof['regs']} regs/thread, {prof['smem']} B SMEM/CTA"
                          + (f", flags: {', '.join(prof['flags'])}" if prof["flags"] else ""))
+            if "bank_conflict_share" in prof:  # cost model v2: measured from the compiled kernel
+                lines.append(f"compiled kernel: {prof['bank_conflict_share']:.0%} of shared-memory wavefronts are "
+                             f"bank conflicts, {prof['spill_bytes'] / 1e6:.1f} MB of register spills")
     return "\n".join(lines)
 
 

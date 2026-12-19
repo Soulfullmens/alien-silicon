@@ -98,6 +98,7 @@ def run_episode(env: KernelEnv, client: ChatClient, budget: Budget, transcript: 
             messages += [{"role": "assistant", "content": c.text}, {"role": "user", "content": feedback(info)}]
         # session over: the next one starts from a clean context and the updated working paper
     result = {"task": env.task.id, "chip": env.chip["name"], "family": env.chip["family"],
+              "cost_model": env.cost_model_used,
               "score": env.score(), "frac_lb": env.frac_lb(), "frac_opt": env.frac_opt(),
               "saturated_pair": env.saturated, "baseline_cycles": env.t_base, "best_cycles": env.t_best,
               "lb_cycles": env.t_lb, "family_cycles": env.t_family, "family_source": env.family_source,
@@ -154,14 +155,15 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def run_bench(client: ChatClient, out_dir: Path, *, tasks: list[str], familiar: list[str], alien: int,
-              family: str = "alien", secret: bytes, run_id: str, budget: Budget) -> dict[str, Any]:
+              family: str = "alien", secret: bytes, run_id: str, budget: Budget,
+              cost_model: str = "v1") -> dict[str, Any]:
     """Every task on every chip. Alien chips are drawn for this run only; the secret's hash is recorded."""
     out_dir.mkdir(parents=True, exist_ok=True)
     chips = [load_chip(n) for n in familiar] + evaluation_chips(secret, f"{client.model}|{run_id}", alien, family)
     results = []
     for chip in chips:
         for tid in tasks:
-            env = KernelEnv(TASKS[tid], chip, budget=budget.judge_calls)
+            env = KernelEnv(TASKS[tid], chip, budget=budget.judge_calls, cost_model=cost_model)
             path = out_dir / f"{chip['name']}__{tid}.jsonl"
             try:
                 r = run_episode(env, client, budget, path)
@@ -171,7 +173,8 @@ def run_bench(client: ChatClient, out_dir: Path, *, tasks: list[str], familiar: 
             (out_dir / "results.jsonl").open("a").write(json.dumps(r, default=str) + "\n")
     ok = [r for r in results if "error" not in r]
     summary = {"run_id": run_id, "client": client.settings(), "budget": vars(budget), "tasks": tasks,
-               "familiar": familiar, "alien": alien, "family": family, "season_commitment": commit(secret),
+               "familiar": familiar, "alien": alien, "family": family, "cost_model": cost_model,
+               "season_commitment": commit(secret),
                "errors": [r for r in results if "error" in r], "by_family": summarize(ok)}
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1, default=str) + "\n")
     return summary

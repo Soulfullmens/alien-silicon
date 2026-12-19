@@ -44,7 +44,7 @@ def provenance() -> dict[str, Any]:
 
 def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | None = None,
              mma_k_chunk: int | None = None, chip: dict[str, Any] | None = None,
-             compiler: bool = False) -> dict[str, Any]:
+             compiler: bool = False, cost_model: str = "v1") -> dict[str, Any]:
     """Judge one submission (DSL source with exactly one kernel). Never raises on bad input.
 
     Explicit `mufu_ulp_error` / `mma_k_chunk` override the chip's values. `compiler=True` (needs Triton)
@@ -94,6 +94,25 @@ def evaluate(source: str, task: Any, *, seed: int = 0, mufu_ulp_error: float | N
     record["approximate"] = approximate(tests)  # correct, but small values lost relative accuracy
     if not passed(tests):
         return {**record, "stage": "tests"}
+    if chip and cost_model == "v2":
+        from aliensilicon.cost import v2
+
+        record["cost_model"] = v2.MODEL
+        if not v2.supports(chip):
+            return {**record, "stage": "timing", "correct": True, "kernel_cycles": None,
+                    "detail": f"cost model v2 is not validated for sm_{chip.get('ptx_arch')}"}
+        try:
+            cost = v2.estimate_kernel(kernel, chip, task, task.timed)
+        except Exception as e:  # noqa: BLE001 - NotLowerable or a compiler failure: correct, but not timed
+            return {**record, "stage": "timing", "correct": True, "kernel_cycles": None,
+                    "detail": f"cost model v2 cannot time this kernel: {type(e).__name__}: {str(e)[:200]}"}
+        phys = physics_check(cost["kernel_cycles"], task, chip, task.timed)
+        record.update(cycles=cost["cycles"], kernel_cycles=cost["kernel_cycles"], timing_shape=task.timed,
+                      cost=cost, physics=phys)
+        if phys["hard_violation"]:
+            return {**record, "stage": "physics", "detail": f"{cost['kernel_cycles']:.0f} kernel cycles is below "
+                                                            f"the memory lower bound {phys['lb_mem']:.0f}"}
+        return {**record, "stage": "done", "correct": True}
     if chip:
         dims = task.dims(task.timed) | task.timed
         compiled = None

@@ -59,6 +59,9 @@ def main(argv: list[str] | None = None) -> int:
     br.add_argument("--alien", type=int, default=5, help="fresh alien chips drawn for this run only")
     br.add_argument("--family", default="alien", choices=("alien", "truly-alien"))
     br.add_argument("--steps", type=int, default=8, help="judge calls per (task, chip)")
+    br.add_argument("--cost-model", default="v1", choices=("v1", "v2"),
+                    help="v2: score with the compiled kernel (cost model v2.1) on chips it is validated for "
+                         "(sm_75, e.g. t4-triton); needs Triton; other chips use v1")
     br.add_argument("--temperature", type=float, default=0.2)
     br.add_argument("--seed", type=int, default=None)
     br.add_argument("--max-tokens", type=int, default=4096)
@@ -175,7 +178,8 @@ def _bench_run(a: argparse.Namespace) -> int:
     budget = Budget(judge_calls=a.steps, max_usd=a.max_usd,
                     max_seconds=a.max_minutes * 60 if a.max_minutes else None)
     s = run_bench(client, out, tasks=a.tasks.split(","), familiar=[c for c in a.familiar.split(",") if c],
-                  alien=a.alien, family=a.family, secret=bytes.fromhex(secret_hex), run_id=run_id, budget=budget)
+                  alien=a.alien, family=a.family, secret=bytes.fromhex(secret_hex), run_id=run_id, budget=budget,
+                  cost_model=a.cost_model)
     print(f"{a.model}: results in {out}")
     for fam, r in s["by_family"].items():
         lo, hi = r["score_ci95"]

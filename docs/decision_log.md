@@ -2,6 +2,14 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-19 · Cost model v2.1 drives scoring on real-GPU chips
+
+1. `KernelEnv(..., cost_model="v2")`, `judge.evaluate(..., cost_model="v2")` and `aliensilicon bench run --cost-model v2` score with v2.1 wherever it is validated (`cost.v2.VALIDATED_ARCHS` = {sm_75}, i.e. `t4-triton`). Elsewhere the whole episode uses v1. sm_80+ adds tensor cores, which v2 has no term for yet.
+2. **One model per episode.** Baseline, family optimum (`task_optimum(..., cost_model)`, cached per model) and every submission are timed by the same model. A correct kernel v2 cannot time (not lowerable, compiler failure) is reported as stage "timing", correct, untimed, and earns nothing. It is never timed by v1 instead.
+3. The physics lower bound is unchanged (it does not depend on any model), so reward = log(T_base/T_best) / log(T_base/LB) keeps its meaning.
+4. Under v2 the agent's feedback includes what the compiled kernel did: bank-conflict share, spill bytes, registers. The online-softmax attention kernel now gets no reward on `t4-triton`, as on the real T4; under v1 it was rewarded.
+5. Default stays v1: v2 needs Triton and compiles every kernel (first W1 episode on a chip ~75 s for the 27 family variants, cached afterwards).
+
 ## 2026-12-19 · Fresh test result: v2.1 passes all three pre-registered criteria
 
 Colab T4, 61 kernels never measured before, scored mechanically against the predictions frozen at commit `d33b26d` (`analysis/results/real_t4_fresh.json`, `fresh_t4_score.json`). Measured in the same run: L2 980 B/clk, DRAM 267 GB/s.

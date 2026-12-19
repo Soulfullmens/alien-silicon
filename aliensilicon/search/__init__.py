@@ -201,24 +201,36 @@ def _build(source: str) -> Kernel:
     return next(iter(build_submission(source).values()))
 
 
-def task_sweep(task: Any, chip: dict[str, Any], shape: dict[str, int] | None = None) -> dict[str, float]:
-    """kernel_cycles of every family variant that fits the chip, at `shape` (default: the timing shape)."""
+def task_sweep(task: Any, chip: dict[str, Any], shape: dict[str, int] | None = None,
+               cost_model: str = "v1") -> dict[str, float]:
+    """kernel_cycles of every family variant that fits the chip, at `shape` (default: the timing shape).
+    `cost_model="v2"` times them with cost model v2.1 (compiles each variant; needs Triton)."""
     shape = shape or task.timed
     dims = task.dims(shape) | shape
     out = {}
     for name, src in family_sources(task.id).items():
         try:
-            out[name] = estimate(_build(src), chip, dims)["kernel_cycles"]
+            k = _build(src)
+            if cost_model == "v2":
+                from aliensilicon.cost import check_fits, v2
+
+                check_fits(k, chip, dims)  # a variant that does not fit the chip is not a candidate
+                out[name] = v2.estimate_kernel(k, chip, task, shape)["kernel_cycles"]
+            else:
+                out[name] = estimate(k, chip, dims)["kernel_cycles"]
         except CostError:
             pass
+        except Exception:  # noqa: BLE001 - v2: a variant the lowering or compiler cannot handle is skipped
+            if cost_model != "v2":
+                raise
     return out
 
 
-def task_optimum(task: Any, chip: dict[str, Any]) -> tuple[str, float]:
+def task_optimum(task: Any, chip: dict[str, Any], cost_model: str = "v1") -> tuple[str, float]:
     """(best variant, its kernel_cycles) of the task's family on this chip; cached by the chip's hash."""
-    key = (chip_sha256(chip), task.id, tuple(sorted(task.timed.items())))
+    key = (chip_sha256(chip), task.id, tuple(sorted(task.timed.items())), cost_model)
     if key not in _cache:
-        cyc = task_sweep(task, chip)
+        cyc = task_sweep(task, chip, cost_model=cost_model)
         if not cyc:
             raise CostError(f"no {task.id} family variant fits chip {chip['name']}")
         best = min(cyc, key=cyc.get)
