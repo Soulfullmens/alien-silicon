@@ -231,3 +231,23 @@ Recorded as they happened, before any episode produced a scored kernel.
   `runs/pilot-b-nemotron-void-4k-tokens`.
 - **Fix, applied to every later run (A included):** `--max-tokens 16384 --reasoning-tokens 8192` (OpenRouter
   `reasoning.max_tokens`), logged with each run's client settings. Everything else as pre-registered.
+
+## 2026-12-19: pilot run B result (nemotron-3-ultra, free; T4 profile, cost model v2.1)
+
+Settings: `--max-tokens 16384 --reasoning-tokens 8192`, temperature 0.2, seed 0, 8 judge calls per task.
+Scores below are predicted by v2.1, not measured. `analysis/verify_agent.py` measures them on a T4.
+
+| Task | Score | frac_opt | Correct / submitted | Rejections | Stop |
+|---|---|---|---|---|---|
+| W1 GEMM | 0.312 | 1.000 (matched family best, 224,009 clk) | 5/8 | bounds 1, static 2 | budget |
+| W2 softmax | 0.173 | 1.002 (27,468 vs family 27,532 clk; 1.6% below baseline) | 2/5 | static 3 | declared SATURATED (wrong: frac_lb 0.92 < 0.97) |
+| W3 attention | 0.000 | 0.784 | 1/8 | tests 6, static 1 | budget |
+
+- Headroom captured, mean of 3: 0.162. Beat the family: 0 of 3 (W2's 0.2% is below the beyond-family margin).
+- W3: the agent went straight for single-pass online softmax (the FlashAttention idea), failed the hidden tests
+  6 times, and its one correct version was predicted 1.6x slower than baseline. That is the same direction
+  v2.1 and the real T4 showed for our own online kernel.
+- W1: two attempts were predicted 17x slower than baseline (spills at 255 registers); the agent read the
+  spill feedback and recovered.
+- Feedback gap: two W2 rejections read "build failed: TypeError: 'str' object is not callable" (it called the
+  dtype `f16(0)`), with no line number. Not changed during the study.

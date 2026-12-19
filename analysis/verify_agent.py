@@ -3,7 +3,8 @@
     python analysis/verify_agent.py pack runs/<run> > agent_kernels.json   # offline: best kernel per episode
     python analysis/verify_agent.py measure agent_kernels.json              # on the T4: prints one JSON line
 
-For each episode: the agent's best kernel, the task baseline and the family's best variant on the chip,
+For each episode: every distinct correct agent kernel (the best among them), the task baseline and the
+family's best variant on the chip,
 all lowered by the generic IR -> Triton lowering and timed in 3 shuffled rounds at the task's timing shape.
 Only these measured times are claimed as real speedups.
 """
@@ -19,8 +20,11 @@ def pack(run: Path) -> dict:
     for path in sorted(run.glob("*__*.jsonl")):
         recs = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
         start = next(r for r in recs if r["event"] == "start")
-        best, best_cyc = None, start["baseline_cycles"]
+        best, best_cyc, correct = None, start["baseline_cycles"], {}
         for r in recs:
+            if r["event"] == "turn" and (r.get("verdict") or {}).get("correct") and r["parsed"]["source"] \
+                    and r["parsed"]["source"] not in correct.values():
+                correct[f"agent_t{r['n']}"] = r["parsed"]["source"]
             v = r.get("verdict") or {}
             if r["event"] == "turn" and v.get("correct") and v.get("kernel_cycles") is not None \
                     and v["kernel_cycles"] < best_cyc:
@@ -29,7 +33,10 @@ def pack(run: Path) -> dict:
         out["episodes"][path.stem] = {"task": task, "agent_best": best, "agent_best_predicted_cycles": best_cyc,
                                       "baseline_predicted_cycles": start["baseline_cycles"],
                                       "family_predicted_cycles": start["family_cycles"],
-                                      "family_variants": family_sources(task)}
+                                      "family_variants": family_sources(task), "agent_correct": correct,
+                                      "agent_predicted_cycles": {f"agent_t{r['n']}": r["verdict"]["kernel_cycles"]
+                                                                 for r in recs if r["event"] == "turn"
+                                                                 and r["verdict"].get("correct")}}
     return out
 
 
@@ -43,8 +50,7 @@ def measure(path: Path) -> None:
     for name, ep in packed["episodes"].items():
         task = TASKS[ep["task"]]
         srcs = {"baseline": task.baseline_source(), **{f"family:{n}": s for n, s in ep["family_variants"].items()}}
-        if ep["agent_best"]:
-            srcs["agent_best"] = ep["agent_best"]
+        srcs |= ep["agent_correct"]  # every distinct correct agent kernel: held-out checks of the cost model
         kernels = {n: next(iter(build_submission(s).values())) for n, s in srcs.items()}
         r = measure_lowered(kernels, task, task.timed)
         res["device"] = r.get("device")

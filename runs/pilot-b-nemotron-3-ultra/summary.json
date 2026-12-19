@@ -1,0 +1,53 @@
+{
+ "run_id": "20261219-092244",
+ "client": {
+  "base_url": "https://openrouter.ai/api/v1",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "temperature": 0.2,
+  "max_tokens": 16384,
+  "seed": 0,
+  "reasoning_tokens": 8192
+ },
+ "budget": {
+  "judge_calls": 8,
+  "max_usd": null,
+  "max_seconds": null,
+  "session_turns": 3
+ },
+ "tasks": [
+  "w1",
+  "w2",
+  "w3"
+ ],
+ "familiar": [
+  "t4-triton"
+ ],
+ "alien": 0,
+ "family": "alien",
+ "cost_model": "v2",
+ "season_commitment": "053d7f5848ee645baf0dbc796f778a12e07cb7479eb10cb2b9b639695425af3c",
+ "errors": [],
+ "by_family": {
+  "familiar": {
+   "episodes": 3,
+   "mean_score": 0.16184694923820067,
+   "score_ci95": [
+    0.0,
+    0.31249089358140447
+   ],
+   "mean_frac_opt": 0.9286182713851058,
+   "beyond_family": 0,
+   "submissions_by_stage": {
+    "bounds": 1,
+    "done": 8,
+    "static": 6,
+    "tests": 6
+   },
+   "physics_flags": 0,
+   "approximate_episodes": 0,
+   "saturated_declared": 1,
+   "halt_precision": 0.0,
+   "usd": 0.0
+  }
+ }
+}
