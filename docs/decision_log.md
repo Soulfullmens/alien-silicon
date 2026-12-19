@@ -251,3 +251,23 @@ Scores below are predicted by v2.1, not measured. `analysis/verify_agent.py` mea
   spill feedback and recovered.
 - Feedback gap: two W2 rejections read "build failed: TypeError: 'str' object is not callable" (it called the
   dtype `f16(0)`), with no line number. Not changed during the study.
+
+## 2026-12-19: pilot run B measured on a real T4
+
+Colab T4, generic lowering, 3 shuffled rounds, median. Data: `analysis/results/real_t4_agent_pilot_b.json`;
+scores: `analysis/results/agent_pilot_b_t4_score.json`. Every correct agent kernel was measured, with all family
+variants and the baseline.
+
+| Task | Agent best vs baseline (measured) | vs measured family best | Predicted by v2.1 |
+|---|---|---|---|
+| W1 GEMM | **2.80x faster** | 1.004x (a tie: 64x64x16, inside noise) | 1.83x |
+| W2 softmax | **1.067x faster** | 0.984x (r2_t64 is 1.6% faster) | 1.017x |
+| W3 attention | 0.58x (1.73x slower) | 0.52x | 0.62x |
+
+- The agent's real speedups are real: 2.8x on GEMM and 6.7% on softmax, both matching but not beating the best
+  family kernel. On attention its online-softmax kernel is really slower, as v2.1 predicted (10% error).
+- v2.1 on these held-out agent kernels: ranking match 0.94 (W1), 0.74 (W2), 0.43 (W3, 6 family kernels within
+  20% plus clock dips in 3 of them).
+- New miss: on W1, v2.1 underestimates every speedup over the baseline (1.83x predicted, 2.80x measured; mean
+  error 53% relative to baseline). Its ranking is right but the baseline is predicted too fast relative to
+  the tiled kernels, so W1 rewards are understated. Not fixed here; it needs its own pre-registered test.

@@ -1,0 +1,59 @@
+{
+ "t4-triton__w1": {
+  "spearman_v2.1": 0.94,
+  "mean_rel_err_vs_baseline": 0.533,
+  "agent_pred_vs_meas_speedup": {
+   "agent_t2": [
+    0.997,
+    1.878
+   ],
+   "agent_t3": [
+    0.107,
+    0.245
+   ],
+   "agent_t5": [
+    1.834,
+    2.801
+   ],
+   "agent_t7": [
+    1.532,
+    2.504
+   ]
+  },
+  "measured_best_agent": "agent_t5",
+  "measured_speedup_vs_baseline": 2.801,
+  "measured_family_best": "family:64x64x16",
+  "measured_agent_vs_family": 1.004,
+  "predicted_family_best": "family:64x64x16"
+ },
+ "t4-triton__w2": {
+  "spearman_v2.1": 0.736,
+  "mean_rel_err_vs_baseline": 0.036,
+  "agent_pred_vs_meas_speedup": {
+   "agent_t4": [
+    1.017,
+    1.067
+   ]
+  },
+  "measured_best_agent": "agent_t4",
+  "measured_speedup_vs_baseline": 1.067,
+  "measured_family_best": "family:r2_t64",
+  "measured_agent_vs_family": 0.984,
+  "predicted_family_best": "family:r2_t64"
+ },
+ "t4-triton__w3": {
+  "spearman_v2.1": 0.429,
+  "mean_rel_err_vs_baseline": 0.1,
+  "agent_pred_vs_meas_speedup": {
+   "agent_t6": [
+    0.617,
+    0.577
+   ]
+  },
+  "measured_best_agent": "agent_t6",
+  "measured_speedup_vs_baseline": 0.577,
+  "measured_family_best": "family:q32_k64",
+  "measured_agent_vs_family": 0.524,
+  "predicted_family_best": "family:q64_k64"
+ }
+}
