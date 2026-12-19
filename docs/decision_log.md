@@ -271,3 +271,39 @@ variants and the baseline.
 - New miss: on W1, v2.1 underestimates every speedup over the baseline (1.83x predicted, 2.80x measured; mean
   error 53% relative to baseline). Its ranking is right but the baseline is predicted too fast relative to
   the tiled kernels, so W1 rewards are understated. Not fixed here; it needs its own pre-registered test.
+
+## 2026-12-19: cost model v2.2 (L1 spill rule), pre-registered fresh test 2
+
+**The miss.** v2.1 predicted the W1 baseline 36% too fast on the pilot run, so it understated GEMM speedups
+(1.83x predicted, 2.80x measured). Looking at every spilling W1 kernel in the pilot, F1 and F2 data (55 kernels):
+- spills whose per-SM footprint (stack bytes x threads x resident CTAs) fits in the L1 left beside the
+  shared-memory carve-out cost little or nothing (e.g. 34 KB: 19k extra cycles measured, 546k charged);
+- footprints just above it (74-140 KB) cost 2.0-2.6x what v2.1 charged for L2.
+
+**v2.2** (`aliensilicon/cost/v2.py`, now the default and the scorer):
+1. If the per-SM spill footprint fits in free L1 (96 KB unified minus the smallest 32/64 KB carve-out that holds
+   the resident shared memory; Turing tuning guide), spills add nothing beyond their instructions.
+2. Otherwise L2 is charged at a fixed 573 GB/s (measured in the fresh test run), not a per-clock rate measured at
+   585 MHz. The DRAM share rule of v2.1 is unchanged.
+No constant was fitted. In-sample (these data designed the rule, so this is not evidence):
+
+| Set | v2.1 Spearman / error | v2.2 Spearman / error |
+|---|---|---|
+| Pilot W1 (28) | 0.92 / 20% | 0.96 / 15% |
+| F1 (27) | 0.95 / 18% | 0.99 / 10% |
+| F2 (27) | 0.96 / 20% | 0.99 / 14% |
+| F3 attention (7) | 0.71 / 11% | 0.86 / 8% |
+| Pilot W3 (8) | 0.41 / 14% | 0.55 / 11% |
+
+Known misses of the rule: 64x32x64 (52 KB, fits) still costs 0.8-1.1x v2.1's L2 charge on the T4.
+
+**Fresh test 2** (`analysis/fresh_test2.py`; predictions frozen in `analysis/results/prediction_fresh2_t4.json`
+from a clean commit before measuring). New shapes: G1 = W1 at 2048x512x768, G2 = W1 at 640x1536x384 (baseline +
+27 tilings each), G3 = W3 at seq 1536 (baseline + 6 family + online). Criteria:
+- D1: v2.2 Spearman >= 0.95 on G1 and on G2 separately.
+- D2: v2.2 mean absolute error <= 15% over G1+G2, and below v2.1's.
+- D3: on G1 and G2, v2.2's predicted speedup of the measured-best family kernel over the baseline is within
+  20% of the measured one (v2.1 missed it by 35% on the pilot).
+- D4: G3: v2.2 mean absolute error <= 15%, and not above v2.1's.
+Scoring: each kernel's measured clock; DRAM at the run's measured bandwidth; v2.2's L2 is the fixed constant,
+v2.1's L2 is the run's measured bytes per clock (as in test 1). Every result is reported, pass or fail.

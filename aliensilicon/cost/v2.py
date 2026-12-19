@@ -21,6 +21,10 @@ waits for it. Where spills go (v2.1, `spill_rule="cache"`, written down on 2026-
 the spill footprint is stack bytes per thread x resident threads per SM x SMs; the part that fits in L2 stays
 there and the rest goes to DRAM (share to DRAM = 1 - L2 bytes / footprint). v2 (`spill_rule="dram"`) sent every
 spill to DRAM and predicted W1 kernels with small spills 1.4-2.6x too slow.
+v2.2 (`spill_rule="l1"`, the default, written down on 2026-12-19 before its own pre-registered test): spills
+whose per-SM footprint fits in the L1 left beside the shared-memory carve-out cost nothing beyond their
+instructions; the rest go to L2 at a fixed 573 GB/s (measured), so their per-cycle cost grows with the clock.
+v2.1 charged L2 per clock at a rate measured at 585 MHz and predicted the W1 baseline 36% too fast.
 Compulsory bytes are the kernel's inputs and outputs read or written once. The formula was fixed
 on 2026-12-16 from Nsight Compute counters of the W3 kernels, then tested on the held-out W1 GEMMs and W2
 softmaxes (analysis/cost_v2.py).
@@ -33,7 +37,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-MODEL = "v2.1-compiled"
+MODEL = "v2.2-compiled"
 VALIDATED_ARCHS = frozenset({75})  # sm_75 (T4): pre-registered fresh test passed 2026-12-19. sm_80+ adds tensor
 # cores (HMMA), which v2 has no term for yet, so those chips stay on v1 until one is measured.
 
@@ -94,8 +98,27 @@ def dram_share_of_spills(c: dict[str, Any], chip: dict[str, Any]) -> float:
     return 0.0 if footprint <= chip["l2_bytes"] else 1.0 - chip["l2_bytes"] / footprint
 
 
+# v2.2 (`spill_rule="l1"`), written down on 2026-12-19 before its pre-registered T4 test. Per arch: the unified
+# L1/shared array and its shared-memory carve-outs (Turing tuning guide: 96 KB, 32 or 64 KB shared), and the L2
+# bandwidth in bytes per second, measured on the T4 (analysis/results/real_t4_fresh.json: 573 GB/s).
+L1_UNIFIED = {75: (98304, (32768, 65536))}
+L2_GB_S = {75: 573.0}
+
+
+def l1_free_bytes(c: dict[str, Any], chip: dict[str, Any]) -> int:
+    """L1 left after the smallest shared-memory carve-out that holds the resident CTAs' shared memory."""
+    total, carveouts = L1_UNIFIED[chip["ptx_arch"]]
+    need = c["smem_bytes"] * resident_ctas(c, chip)
+    return total - next((x for x in carveouts if x >= need), carveouts[-1])
+
+
+def spills_fit_l1(c: dict[str, Any], chip: dict[str, Any]) -> bool:
+    return c["stack_bytes"] * c["threads_per_cta"] * resident_ctas(c, chip) <= l1_free_bytes(c, chip)
+
+
 def estimate_compiled(c: dict[str, Any], chip: dict[str, Any], compulsory_bytes: float = 0.0,
-                      clock_ghz: float | None = None, spill_rule: str = "cache") -> dict[str, Any]:
+                      clock_ghz: float | None = None, spill_rule: str = "l1",
+                      l2_gb_s: float | None = None) -> dict[str, Any]:
     """Cycles at `clock_ghz` (default: the chip's clock) for whole-launch counts `c` (lower.counters).
     DRAM bandwidth is fixed in bytes per second, so its share of the cycles grows with the SM clock."""
     sms = chip["num_sm"]
@@ -106,15 +129,23 @@ def estimate_compiled(c: dict[str, Any], chip: dict[str, Any], compulsory_bytes:
            + sum(inst.get(o, 0) for o in FP16_PIPE) * 2 * ws / chip["fma"]["f16_ops_per_clk_per_sm"]) / sms
     smem = c["smem_wavefronts"] * WAVEFRONT_BYTES / chip["smem_read_bw_bytes_per_clk_per_sm"] / sms
     clock = clock_ghz or chip["clock_ghz"]
-    share = dram_share_of_spills(c, chip) if spill_rule == "cache" and "stack_bytes" in c else 1.0
-    dram_bytes = c["local_bytes"] * share + compulsory_bytes
+    cached = spill_rule in ("cache", "l1") and "stack_bytes" in c
+    share = dram_share_of_spills(c, chip) if cached else 1.0
+    spill = c["local_bytes"]
+    if spill_rule == "l1" and cached and spills_fit_l1(c, chip):
+        spill = 0.0  # served by L1; the reload instructions are already in `issue`
+    dram_bytes = spill * share + compulsory_bytes
     dram = dram_bytes / (chip["gmem_bw_bytes_per_clk"] * chip["clock_ghz"] / clock)
-    l2 = c["local_bytes"] * (1 - share) / chip["l2_bw_bytes_per_clk"]
+    if spill_rule == "l1":  # L2 bandwidth is fixed in bytes per second, like DRAM
+        l2 = spill * (1 - share) / ((l2_gb_s or L2_GB_S[chip["ptx_arch"]]) / clock)
+    else:
+        l2 = spill * (1 - share) / chip["l2_bw_bytes_per_clk"]
     terms = {"issue": issue, "fma": fma, "smem": smem}
     core = max(terms.values())
     cycles = core + l2 + dram
     return {"model": MODEL, "cycles": cycles, "us": cycles / (clock * 1e3), "clock_ghz": clock,
             "terms": terms | {"l2": l2, "dram": dram}, "spill_rule": spill_rule, "spill_dram_share": share,
+            "spills_in_l1": spill == 0.0 and c["local_bytes"] > 0,
             "bottleneck": max(terms, key=terms.get) if core >= max(l2, dram) else "l2" if l2 > dram else "dram",
             "dram_bytes": dram_bytes, "spill_bytes": c["local_bytes"],
             "bank_conflict_share": 1 - c["smem_ideal"] / c["smem_wavefronts"] if c["smem_wavefronts"] else 0.0}

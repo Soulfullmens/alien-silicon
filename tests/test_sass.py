@@ -99,10 +99,25 @@ def test_spill_rule_keeps_small_footprints_in_l2():
     big = base | {"stack_bytes": 4000}  # 41 MB
     assert dram_share_of_spills(small, chip) == 0.0
     assert dram_share_of_spills(big, chip) == pytest.approx(1 - chip["l2_bytes"] / (4000 * 256 * 40))
-    e_small, e_big = estimate_compiled(small, chip), estimate_compiled(big, chip)
-    assert e_small["terms"]["dram"] == 0 and e_small["terms"]["l2"] > 0
+    e_small, e_big = estimate_compiled(small, chip, spill_rule="cache"), estimate_compiled(big, chip)
+    assert e_small["terms"]["dram"] == 0 and e_small["terms"]["l2"] > 0  # v2.1 behaviour kept
     assert e_big["terms"]["dram"] > e_small["terms"]["dram"]
     assert estimate_compiled(small, chip, spill_rule="dram")["terms"]["l2"] == 0  # v2 behaviour kept
+
+
+def test_v22_keeps_spills_that_fit_in_free_l1_out_of_l2():
+    from aliensilicon.cost.v2 import estimate_compiled, l1_free_bytes
+
+    chip = load_chip("t4-triton")
+    base = {"inst_total": 1000, "inst": {}, "smem_wavefronts": 0, "smem_ideal": 0, "local_bytes": 10**8,
+            "threads_per_cta": 128, "regs": 255, "smem_bytes": 16384, "ctas": 1024}
+    assert l1_free_bytes(base, chip) == 65536  # 2 CTAs x 16 KB shared -> 32 KB carve-out of 96 KB
+    fits = estimate_compiled(base | {"stack_bytes": 200}, chip)  # 200 B x 256 threads = 50 KB
+    spills = estimate_compiled(base | {"stack_bytes": 300}, chip, clock_ghz=1.59)  # 75 KB
+    assert fits["spills_in_l1"] and fits["terms"]["l2"] == fits["terms"]["dram"] == 0
+    assert spills["terms"]["l2"] == pytest.approx(10**8 / (573 / 1.59))  # fixed 573 GB/s at 1.59 GHz
+    assert estimate_compiled(base | {"stack_bytes": 300}, chip, clock_ghz=0.795)["terms"]["l2"] == \
+        pytest.approx(spills["terms"]["l2"] / 2)  # per-clock cost halves at half the clock
 
 
 def test_bandwidth_microbenchmark_compiles_for_the_t4():
