@@ -2,6 +2,22 @@
 
 Newest first. One entry per decision that changes the spec or that a reviewer might ask about.
 
+## 2026-12-19 · Fresh test result: v2.1 passes all three pre-registered criteria
+
+Colab T4, 61 kernels never measured before, scored mechanically against the predictions frozen at commit `d33b26d` (`analysis/results/real_t4_fresh.json`, `fresh_t4_score.json`). Measured in the same run: L2 980 B/clk, DRAM 267 GB/s.
+
+| Set | v2.1 Spearman | v2.1 mean abs error | v2 Spearman | v2 mean abs error | v1 Spearman |
+|---|---|---|---|---|---|
+| F1 GEMM 1024³ (27) | 0.967 | 20.2% | 0.981 | 41.1% | 0.40 |
+| F2 GEMM 4096×1024×512 (27) | 0.957 | 22.0% | 0.985 | 35.5% | 0.00 |
+| F3 attention seq 2048 (7) | 0.714 | 12.2% | 0.929 | 8.8% | −0.11 |
+
+1. **PASS C1, C2, C3.** The spill rule halves the absolute error on GEMMs (21.1% vs 38.3%).
+2. **What did not get better:** v2 (all spills to DRAM) ranks slightly better on every set, and on attention it is more accurate too. The L2 rule trades some ranking for absolute time. Both stay in the code (`spill_rule`).
+3. **Registers:** the offline compile matched the launched kernel's registers exactly for 52/61 kernels and within 3 for 8 more. One real miss: F2 64x64x64 ran with 255 registers, while the offline compile (Triton 3.9, Colab has 3.8) gave 64. Compiling with the target's Triton version would close this.
+4. **Caveats:** the GPU throttled during this run (1,100–1,500 MHz; each kernel is converted with its own measured clock). The L2 bandwidth was measured while the SM clock sat at 585 MHz, and the DRAM measurement was not at a steady clock. Three kernels had one round at a low clock; medians absorb it.
+5. v1 (IR only) cannot rank real T4 kernels (Spearman ≤ 0.40). For real GPUs, the compiler-in-the-loop model is the one to use.
+
 ## 2026-12-17 · Pre-registered fresh test of cost model v2.1 (written before any measurement)
 
 1. **v2.1 spill rule** (`aliensilicon/cost/v2.py`, `spill_rule="cache"`). Spill footprint = stack bytes per thread × resident threads per SM × SMs. The part that fits in L2 is served at L2 bandwidth; the rest goes to DRAM (share = 1 − L2 bytes / footprint). The rule comes from the W1 errors (footprints ≤ ~3.5 MB over-predicted 1.4–2.6×, ≥ 24 MB within ~10%), so W1 is no longer evidence for it.

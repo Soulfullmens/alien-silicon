@@ -65,3 +65,14 @@ def test_cost_v2_ranks_held_out_gemms_on_a_real_t4():
     from analysis.cost_v2 import w1
 
     assert w1(load_chip("t4-triton"))["v2"]["spearman"] >= 0.95
+
+
+def test_preregistered_fresh_test_passes(tmp_path, monkeypatch):
+    """Predictions frozen at commit d33b26d (analysis/results/prediction_fresh_t4.json), scored against the
+    Colab T4 run of 2026-12-19 on 61 kernels never measured before. Re-scoring must keep every criterion."""
+    import analysis.fresh_test as ft
+
+    monkeypatch.setattr(ft, "RES", tmp_path)  # write the score file elsewhere
+    ft.score(RESULTS / "real_t4_fresh.json")
+    verdict = json.loads((tmp_path / "fresh_t4_score.json").read_text())["verdict"]
+    assert all(verdict.values()), verdict
