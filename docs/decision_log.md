@@ -215,3 +215,19 @@ Colab T4, 61 kernels never measured before, scored mechanically against the pred
 6. **Comparison masks get dtype `bool`.** Only `cmp` creates it, and it isn't a valid `alloc` dtype.
 7. **Allow-list scope (judge step 1).** No attribute access, no names starting with `_`, no imports except DSL names from `aliensilicon.ir`, no builtins, no `while`/`try`/lambda/comprehensions/arithmetic operators. Index arithmetic goes through `iadd`/`imul`, so the cost model sees it.
 8. **Shortcut:** `build_submission` runs the allow-listed source in-process. It must move into the no-network Docker sandbox (§22) before any agent run.
+
+## 2026-12-19: pilot agent run, deviations before any valid result
+
+Recorded as they happened, before any episode produced a scored kernel.
+
+- **Run A (z-ai/glm-5.3:free) void twice.** Every request returned HTTP 429 "temporarily rate-limited upstream"
+  (provider Decart). Attempt 1 gave up after 5 tries (15 s of backoff); attempt 2, with longer 429 backoff that
+  honors Retry-After (`agent/llm.py`), gave up after 7 tries. No completion was received, so no model output
+  was seen. Records kept in `runs/pilot-a-glm-5.3-void-429*`. A is retried on another day with the same settings.
+- **Run B moved ahead of A** because A's provider was down. Run order carries no information.
+- **Run B (nvidia/nemotron-3-ultra-550b-a55b:free) first attempt void: configuration error.** With the
+  pre-registered `max_tokens=4096` the reasoning model spent every token on hidden reasoning: 8 of 8 W1
+  replies had empty content (turn 8 was cut off mid-kernel). Stopped after W1 to save quota. Record kept in
+  `runs/pilot-b-nemotron-void-4k-tokens`.
+- **Fix, applied to every later run (A included):** `--max-tokens 16384 --reasoning-tokens 8192` (OpenRouter
+  `reasoning.max_tokens`), logged with each run's client settings. Everything else as pre-registered.

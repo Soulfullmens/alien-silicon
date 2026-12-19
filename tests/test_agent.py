@@ -79,7 +79,7 @@ def test_retries_transient_errors_then_succeeds(server):
     waits = []
     server.script = [(429, {"error": "slow down"}), (503, "busy"), (200, _ok("done"))]
     out = _client(server, sleep=waits.append).complete([{"role": "user", "content": "x"}])
-    assert out.text == "done" and waits == [1.0, 2.0] and len(server.requests) == 3
+    assert out.text == "done" and waits == [15.0, 2.0] and len(server.requests) == 3
 
 
 def test_permanent_errors_fail_fast(server):
@@ -256,3 +256,12 @@ def test_cli_end_to_end_over_http(server, tmp_path, monkeypatch):
     assert all(r["auth"] == "Bearer sk-mock" for r in server.requests)
     assert (tmp_path / "season_secret.hex").exists()
     assert "sk-mock" not in "".join(p.read_text() for p in Path(tmp_path).glob("*"))
+
+
+def test_reasoning_budget_is_sent_and_logged(server):
+    c = _client(server, reasoning_tokens=6000)
+    c.complete([{"role": "user", "content": "x"}])
+    assert server.requests[-1]["body"]["reasoning"] == {"max_tokens": 6000}
+    assert c.settings()["reasoning_tokens"] == 6000
+    _client(server).complete([])
+    assert "reasoning" not in server.requests[-1]["body"]

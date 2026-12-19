@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     br.add_argument("--temperature", type=float, default=0.2)
     br.add_argument("--seed", type=int, default=None)
     br.add_argument("--max-tokens", type=int, default=4096)
+    br.add_argument("--reasoning-tokens", type=int, default=None,
+                    help="cap a reasoning model's hidden reasoning; the rest of --max-tokens is left for the answer")
     br.add_argument("--max-usd", type=float, default=None, help="per episode; omit for free models")
     br.add_argument("--usd-per-m-in", type=float, default=0.0)
     br.add_argument("--usd-per-m-out", type=float, default=0.0)
@@ -174,6 +176,7 @@ def _bench_run(a: argparse.Namespace) -> int:
         (out / "season_secret.hex").write_text(secret_hex + "\n")  # local run: kept with its results
     client = ChatClient(a.base_url, a.model, api_key=os.environ.get(a.api_key_env) or None,
                         temperature=a.temperature, max_tokens=a.max_tokens, seed=a.seed,
+                        reasoning_tokens=a.reasoning_tokens,
                         usd_per_m_in=a.usd_per_m_in, usd_per_m_out=a.usd_per_m_out)
     budget = Budget(judge_calls=a.steps, max_usd=a.max_usd,
                     max_seconds=a.max_minutes * 60 if a.max_minutes else None)
