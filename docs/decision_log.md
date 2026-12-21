@@ -307,3 +307,22 @@ from a clean commit before measuring). New shapes: G1 = W1 at 2048x512x768, G2 =
 - D4: G3: v2.2 mean absolute error <= 15%, and not above v2.1's.
 Scoring: each kernel's measured clock; DRAM at the run's measured bandwidth; v2.2's L2 is the fixed constant,
 v2.1's L2 is the run's measured bytes per clock (as in test 1). Every result is reported, pass or fail.
+
+## 2026-12-21: fresh test 2 result: v2.2 passes all four criteria
+
+Colab T4, 64 kernels never measured before, scored mechanically against predictions frozen at `a56ce9f`.
+Data: `analysis/results/real_t4_fresh2.json`; score: `analysis/results/fresh2_t4_score.json`.
+
+| Set | v2.2 Spearman / error | v2.1 Spearman / error | Best-family speedup over baseline: real / v2.2 / v2.1 |
+|---|---|---|---|
+| G1 W1 2048x512x768 (28) | **0.984 / 13.7%** | 0.967 / 21.2% | 3.37x / 3.42x / 2.31x |
+| G2 W1 640x1536x384 (28) | **0.991 / 16.2%** | 0.970 / 18.9% | 2.96x / 3.35x / 2.26x |
+| G3 W3 seq 1536 (8) | 0.405 / **13.6%** | 0.548 / 15.7% | 1.09x / 0.98x / 0.94x |
+
+- D1 PASS, D2 PASS (14.9% vs 20.1%; just inside the 15% limit), D3 PASS (speedup error 1.5% and 13.4%; v2.1
+  was off by 31% and 24%), D4 PASS.
+- The miss this fixed is fixed: GEMM speedups over the baseline are no longer understated.
+- Not better: attention ranking fell (0.55 -> 0.41). Four of its kernels are within 9% of each other and three
+  had a round at a low clock; v2.2 also predicts the best family kernel (q32_k64) slower than baseline when it is
+  9% faster. Still open.
+- The run's L2 bandwidth measurement again ran at an unsteady clock (785 MHz); v2.2 does not use it.

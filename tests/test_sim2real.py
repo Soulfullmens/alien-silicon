@@ -76,3 +76,12 @@ def test_preregistered_fresh_test_passes(tmp_path, monkeypatch):
     ft.score(RESULTS / "real_t4_fresh.json")
     verdict = json.loads((tmp_path / "fresh_t4_score.json").read_text())["verdict"]
     assert all(verdict.values()), verdict
+
+
+def test_preregistered_fresh_test_2_passes(tmp_path, monkeypatch):
+    """v2.2 predictions frozen at commit a56ce9f (analysis/results/prediction_fresh2_t4.json), scored against
+    the Colab T4 run on 64 kernels at new shapes. Re-scoring must keep every criterion."""
+    import analysis.fresh_test2 as ft
+
+    monkeypatch.setattr(ft, "RES", tmp_path)
+    assert all(ft.score(RESULTS / "real_t4_fresh2.json")["verdict"].values())
