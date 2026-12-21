@@ -132,3 +132,11 @@ def test_bandwidth_microbenchmark_compiles_for_the_t4():
     k = triton.compile(ASTSource(stream_read, sig, constexprs={"REPS": 2, "BLOCK": 1024}),
                        target=GPUTarget("cuda", 75, 32), options={"num_warps": 4})
     assert "ld.global.cg" in k.asm["ptx"]  # bypasses L1, so the 3 MB buffer measures L2
+
+
+def test_v23_spreads_on_sm_work_over_busy_sms_only():
+    chip = load_chip("t4-triton")
+    c = {"inst_total": 4_000_000, "inst": {}, "smem_wavefronts": 0, "smem_ideal": 0, "local_bytes": 0,
+         "stack_bytes": 0, "threads_per_cta": 128, "regs": 128, "smem_bytes": 0}
+    full, small = estimate_compiled(c | {"ctas": 80}, chip), estimate_compiled(c | {"ctas": 16}, chip)
+    assert small["terms"]["issue"] == pytest.approx(full["terms"]["issue"] * 40 / 16)  # 16 of 40 SMs busy

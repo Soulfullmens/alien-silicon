@@ -326,3 +326,32 @@ Data: `analysis/results/real_t4_fresh2.json`; score: `analysis/results/fresh2_t4
   had a round at a low clock; v2.2 also predicts the best family kernel (q32_k64) slower than baseline when it is
   9% faster. Still open.
 - The run's L2 bandwidth measurement again ran at an unsteady clock (785 MHz); v2.2 does not use it.
+
+## 2026-12-21: cost model v2.3 (idle SMs), pre-registered fresh test 3
+
+**The miss.** v2.2 ranked the W3 attention kernels poorly (Spearman 0.25-0.61 across four T4 data sets) and
+predicted the 64-query kernels 26-46% too fast. Those kernels launch 16-32 CTAs on a 40-SM chip, but v2 divided
+their on-SM work (issue, FMA, shared memory) by all 40 SMs.
+
+**v2.3**: the on-SM terms are divided by min(grid, SMs). Memory terms are unchanged. No constant. Of three
+parameter-free candidates (idle SMs; full-wave quantization; busiest-SM quantization) only idle SMs improved
+every W3 set without hurting W1, so it was chosen; the choice used these data. In-sample (not evidence):
+
+| Set | v2.2 Spearman / error | v2.3 Spearman / error |
+|---|---|---|
+| W3 F3, seq 2048 | 0.61 / 12% | 0.93 / 8% |
+| W3 G3, seq 1536 | 0.57 / 13% | 0.79 / 8% |
+| W3 pilot, seq 1024 | 0.25 / 16% | 0.86 / 18% |
+| W3 run 4, seq 4096 | 0.43 / 8% | 0.43 / 8% (no grid below 40) |
+| W1, five sets | 0.98-0.99 / 9-15% | unchanged |
+
+Still unexplained: at seq 4096 the T4 ranks q64_k64 first; v2.3 does not.
+
+**Fresh test 3** (`analysis/fresh_test3.py`; predictions frozen in `analysis/results/prediction_fresh3_t4.json`
+from a clean commit before measuring). New shapes: H1 = W3 at seq 768 (grids 12-48), H2 = W3 at seq 3072
+(grids 48-192), H3 = W1 at 384x384x1024 (grids 9-144). Each includes the baseline. Criteria:
+- E1: v2.3 Spearman >= 0.80 on H1 and on H2 separately, and above v2.2's on each.
+- E2: v2.3 mean absolute error <= 15% over H1+H2, and below v2.2's.
+- E3: H3: v2.3 Spearman >= 0.95 and mean absolute error <= 20%, and its error not above v2.2's.
+Scoring: each kernel's measured clock; DRAM at the run's measured bandwidth; L2 at the fixed 573 GB/s. Every
+result is reported, pass or fail.

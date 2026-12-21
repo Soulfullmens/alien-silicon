@@ -25,6 +25,8 @@ v2.2 (`spill_rule="l1"`, the default, written down on 2026-12-19 before its own 
 whose per-SM footprint fits in the L1 left beside the shared-memory carve-out cost nothing beyond their
 instructions; the rest go to L2 at a fixed 573 GB/s (measured), so their per-cycle cost grows with the clock.
 v2.1 charged L2 per clock at a rate measured at 585 MHz and predicted the W1 baseline 36% too fast.
+v2.3 (2026-12-21, before its own pre-registered test): the on-SM terms are spread over min(grid, SMs) SMs, not
+all of them; v2.2 treated a 16-CTA attention grid as if it used all 40 SMs.
 Compulsory bytes are the kernel's inputs and outputs read or written once. The formula was fixed
 on 2026-12-16 from Nsight Compute counters of the W3 kernels, then tested on the held-out W1 GEMMs and W2
 softmaxes (analysis/cost_v2.py).
@@ -37,7 +39,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-MODEL = "v2.2-compiled"
+MODEL = "v2.3-compiled"
 VALIDATED_ARCHS = frozenset({75})  # sm_75 (T4): pre-registered fresh test passed 2026-12-19. sm_80+ adds tensor
 # cores (HMMA), which v2 has no term for yet, so those chips stay on v1 until one is measured.
 
@@ -140,7 +142,9 @@ def estimate_compiled(c: dict[str, Any], chip: dict[str, Any], compulsory_bytes:
         l2 = spill * (1 - share) / ((l2_gb_s or L2_GB_S[chip["ptx_arch"]]) / clock)
     else:
         l2 = spill * (1 - share) / chip["l2_bw_bytes_per_clk"]
-    terms = {"issue": issue, "fma": fma, "smem": smem}
+    # v2.3: a grid smaller than the SM count leaves SMs idle; the on-SM work runs on min(grid, SMs) of them
+    busy = max(1.0, sms / c["ctas"]) if c.get("ctas") else 1.0
+    terms = {"issue": issue * busy, "fma": fma * busy, "smem": smem * busy}
     core = max(terms.values())
     cycles = core + l2 + dram
     return {"model": MODEL, "cycles": cycles, "us": cycles / (clock * 1e3), "clock_ghz": clock,
