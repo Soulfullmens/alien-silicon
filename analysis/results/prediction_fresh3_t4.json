@@ -1,0 +1,481 @@
+{
+ "made_before_measurement": true,
+ "date": "2026-12-21",
+ "git_commit_of_model": "ed37115eaa7e120e05f17e7ff77dba68131e9217",
+ "model_code_dirty": false,
+ "chip": "t4-triton",
+ "l2_gb_s": 573.0,
+ "criteria": [
+  "E1: v2.3 Spearman >= 0.80 on H1 and on H2 separately, and above v2.2's on each",
+  "E2: v2.3 mean absolute error <= 15% over H1+H2, and below v2.2's",
+  "E3: H3: v2.3 Spearman >= 0.95 and mean absolute error <= 20%, and its error not above v2.2's"
+ ],
+ "sets": {
+  "H1": {
+   "task": "w3",
+   "shape": {
+    "seq": 768
+   },
+   "kernels": {
+    "baseline": {
+     "core_cycles": 517248.0,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 29442048,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 393216,
+     "regs": 255
+    },
+    "q16_k32": {
+     "core_cycles": 871142.4,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 49152,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 393216,
+     "regs": 168
+    },
+    "q16_k64": {
+     "core_cycles": 517248.0,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 29442048,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 393216,
+     "regs": 255
+    },
+    "q32_k32": {
+     "core_cycles": 487756.8,
+     "busy_factor": 1.6666666666666667,
+     "ctas": 24,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 393216,
+     "regs": 202
+    },
+    "q32_k64": {
+     "core_cycles": 443520.0,
+     "busy_factor": 1.6666666666666667,
+     "ctas": 24,
+     "spill_bytes": 18677760,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 393216,
+     "regs": 255
+    },
+    "q64_k32": {
+     "core_cycles": 428774.4,
+     "busy_factor": 3.3333333333333335,
+     "ctas": 12,
+     "spill_bytes": 25067520,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 393216,
+     "regs": 255
+    },
+    "q64_k64": {
+     "core_cycles": 251827.2,
+     "busy_factor": 3.3333333333333335,
+     "ctas": 12,
+     "spill_bytes": 53041152,
+     "spill_dram_share": 0.4610526315789474,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 393216,
+     "regs": 255
+    },
+    "online": {
+     "core_cycles": 207590.4,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 159301632,
+     "spill_dram_share": 0.6262773722627737,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 393216,
+     "regs": 64
+    }
+   }
+  },
+  "H2": {
+   "task": "w3",
+   "shape": {
+    "seq": 3072
+   },
+   "kernels": {
+    "baseline": {
+     "core_cycles": 8273203.2,
+     "busy_factor": 1.0,
+     "ctas": 192,
+     "spill_bytes": 464584704,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 255
+    },
+    "q16_k32": {
+     "core_cycles": 13935513.6,
+     "busy_factor": 1.0,
+     "ctas": 192,
+     "spill_bytes": 196608,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1572864,
+     "regs": 168
+    },
+    "q16_k64": {
+     "core_cycles": 8273203.2,
+     "busy_factor": 1.0,
+     "ctas": 192,
+     "spill_bytes": 464584704,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 255
+    },
+    "q32_k32": {
+     "core_cycles": 7801344.0,
+     "busy_factor": 1.0,
+     "ctas": 96,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 202
+    },
+    "q32_k64": {
+     "core_cycles": 7093555.2,
+     "busy_factor": 1.0,
+     "ctas": 96,
+     "spill_bytes": 294125568,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 255
+    },
+    "q64_k32": {
+     "core_cycles": 6857625.6,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 397541376,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 255
+    },
+    "q64_k64": {
+     "core_cycles": 4026470.4,
+     "busy_factor": 1.0,
+     "ctas": 48,
+     "spill_bytes": 843866112,
+     "spill_dram_share": 0.7305263157894737,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 255
+    },
+    "online": {
+     "core_cycles": 3318681.6,
+     "busy_factor": 1.0,
+     "ctas": 192,
+     "spill_bytes": 2541158400,
+     "spill_dram_share": 0.7508515815085158,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1572864,
+     "regs": 64
+    }
+   }
+  },
+  "H3": {
+   "task": "w1",
+   "shape": {
+    "M": 384,
+    "N": 384,
+    "K": 1024
+   },
+   "kernels": {
+    "baseline": {
+     "core_cycles": 103449.6,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 95016960,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "32x32x16": {
+     "core_cycles": 191923.2,
+     "busy_factor": 1.0,
+     "ctas": 144,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 96
+    },
+    "32x32x32": {
+     "core_cycles": 206668.8,
+     "busy_factor": 1.0,
+     "ctas": 144,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 164
+    },
+    "32x32x64": {
+     "core_cycles": 209433.6,
+     "busy_factor": 1.0,
+     "ctas": 144,
+     "spill_bytes": 78594048,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "32x64x16": {
+     "core_cycles": 136627.2,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 116
+    },
+    "32x64x32": {
+     "core_cycles": 140313.6,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 189
+    },
+    "32x64x64": {
+     "core_cycles": 141696.0,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 67461120,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "32x128x16": {
+     "core_cycles": 105292.8,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 204
+    },
+    "32x128x32": {
+     "core_cycles": 107136.0,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 92657664,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "32x128x64": {
+     "core_cycles": 107942.4,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 326522880,
+     "spill_dram_share": 0.646896551724138,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "64x32x16": {
+     "core_cycles": 136627.2,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 111
+    },
+    "64x32x32": {
+     "core_cycles": 142156.8,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 183
+    },
+    "64x32x64": {
+     "core_cycles": 144921.6,
+     "busy_factor": 1.0,
+     "ctas": 72,
+     "spill_bytes": 61489152,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "64x64x16": {
+     "core_cycles": 103449.6,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 194
+    },
+    "64x64x32": {
+     "core_cycles": 103449.6,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 95016960,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "64x64x64": {
+     "core_cycles": 105062.4,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 322504704,
+     "spill_dram_share": 0.6456747404844291,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "64x128x16": {
+     "core_cycles": 85017.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 159869952,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "64x128x32": {
+     "core_cycles": 85017.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 700010496,
+     "spill_dram_share": 0.7922920892494929,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "64x128x64": {
+     "core_cycles": 85881.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 687467520,
+     "spill_dram_share": 0.8922105263157895,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "128x32x16": {
+     "core_cycles": 105292.8,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 0,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 188
+    },
+    "128x32x32": {
+     "core_cycles": 108057.6,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 89155584,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": true,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "128x32x64": {
+     "core_cycles": 111283.2,
+     "busy_factor": 1.1111111111111112,
+     "ctas": 36,
+     "spill_bytes": 199120896,
+     "spill_dram_share": 0.4279329608938548,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "128x64x16": {
+     "core_cycles": 85017.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 162229248,
+     "spill_dram_share": 0.0,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 255
+    },
+    "128x64x32": {
+     "core_cycles": 85017.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 697632768,
+     "spill_dram_share": 0.7910204081632652,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "128x64x64": {
+     "core_cycles": 86745.6,
+     "busy_factor": 2.2222222222222223,
+     "ctas": 18,
+     "spill_bytes": 681873408,
+     "spill_dram_share": 0.8922105263157895,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "128x128x16": {
+     "core_cycles": 85704.975,
+     "busy_factor": 4.444444444444445,
+     "ctas": 9,
+     "spill_bytes": 1109675520,
+     "spill_dram_share": 0.8485207100591716,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "128x128x32": {
+     "core_cycles": 83271.6,
+     "busy_factor": 4.444444444444445,
+     "ctas": 9,
+     "spill_bytes": 1075009536,
+     "spill_dram_share": 0.9252008765522279,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    },
+    "128x128x64": {
+     "core_cycles": 92445.525,
+     "busy_factor": 4.444444444444445,
+     "ctas": 9,
+     "spill_bytes": 1284834816,
+     "spill_dram_share": 0.9513307984790874,
+     "spills_fit_l1": false,
+     "compulsory_bytes": 1867776,
+     "regs": 64
+    }
+   }
+  }
+ }
+}
